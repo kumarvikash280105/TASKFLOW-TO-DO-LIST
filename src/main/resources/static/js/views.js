@@ -65,63 +65,121 @@ window.TaskFlow = window.TaskFlow || {};
 
     async function renderDashboard() {
         clearCharts();
-        const [summary, analytics, todayTasks, upcomingTasks, activities] = await Promise.all([
+        const [summary, analytics, recs, todayTasks, upcomingTasks, activities, scoreData] = await Promise.all([
             TF.api.get('/api/dashboard/summary'),
             TF.api.get('/api/analytics/overview'),
+            TF.api.get('/api/recommendations'),
             TF.api.get('/api/dashboard/today'),
             TF.api.get('/api/dashboard/upcoming'),
-            TF.api.get('/api/dashboard/activities')
+            TF.api.get('/api/dashboard/activities'),
+            TF.api.get('/api/productivity/score').catch(() => ({
+                score: 0, grade: 'D (Starter)', totalFocusHoursAllTime: 0, weeklyFocusHours: 0,
+                todayFocusHours: 0, pomodoroFocusMinutes: 0, stopwatchFocusMinutes: 0, habitStreakDays: 0, advice: ''
+            }))
         ]);
 
         const user = TF.getCurrentUser ? TF.getCurrentUser() : null;
-        const firstName = user && user.fullName ? user.fullName.split(' ')[0] : 'there';
+        const displayName = user && user.fullName ? user.fullName : (user && user.username ? user.username : 'there');
+        const firstName = displayName.split(' ')[0];
         const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+        const pomoTotalHours = (Math.round(((scoreData.pomodoroFocusMinutes || 0) / 60) * 10) / 10).toFixed(1);
         const container = document.getElementById('viewContainer');
 
         container.innerHTML = `
-            <!-- Hero Command Banner -->
+            <!-- 1. Welcome Section -->
             <div class="tf-hero-card mb-3">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <div>
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                             <span class="tf-hero-pill tf-pill-date"><i class="bi bi-calendar3"></i>${TF.esc(todayLabel)}</span>
                             <span class="tf-hero-pill tf-pill-streak"><i class="bi bi-fire"></i>${summary.productivityStreakDays} day streak</span>
-                            <span class="tf-hero-pill tf-pill-rate"><i class="bi bi-graph-up-arrow"></i>${summary.completionPercentage}% completion</span>
+                            <span class="tf-hero-pill tf-pill-rate"><i class="bi bi-speedometer2"></i>Score: ${scoreData.score}/100</span>
                         </div>
                         <h2 class="h4 fw-bold mb-1">${getGreeting()}, ${TF.esc(firstName)}</h2>
                         ${summary.motivationalQuote
                             ? `<div class="tf-hero-quote"><i class="bi bi-stars text-primary"></i><span>"${TF.esc(summary.motivationalQuote)}"</span></div>`
-                            : `<p class="text-secondary small mb-0">Here is your live workspace performance and schedule overview.</p>`}
+                            : `<p class="text-secondary small mb-0">Welcome back, ${TF.esc(displayName)} — here is your workspace command center for today.</p>`}
                     </div>
                     <div class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-primary btn-sm fw-semibold px-3 py-2" id="heroNewTaskBtn"><i class="bi bi-plus-lg me-1"></i>New Task</button>
-                        <button class="btn btn-outline-secondary btn-sm fw-medium px-3 py-2" id="heroPomoBtn"><i class="bi bi-stopwatch me-1"></i>Focus Timer</button>
+                        <button class="btn btn-outline-primary btn-sm fw-medium px-3 py-2" id="heroKanbanBtn"><i class="bi bi-kanban me-1"></i>Kanban</button>
                         <button class="btn btn-outline-secondary btn-sm fw-medium px-3 py-2" id="heroAnalyticsBtn"><i class="bi bi-bar-chart-line me-1"></i>Analytics</button>
                     </div>
                 </div>
             </div>
 
-            <!-- Executive KPI Cards -->
-            <div class="row g-3 mb-3">
-                ${kpiCard('Total Tasks', summary.totalTasks, 'All workspace items', 'bi-collection', '#4f46e5', 'all')}
-                ${kpiCard('Completed', summary.completedTasks, `${summary.completionPercentage}% completion rate`, 'bi-check2-circle', '#10b981', 'completed')}
-                ${kpiCard('Pending', summary.pendingTasks, 'Queued to start', 'bi-hourglass-split', '#f59e0b', 'pending')}
-                ${kpiCard('In Progress', summary.inProgressTasks, 'Active right now', 'bi-lightning-charge', '#0ea5e9', 'in_progress')}
-                ${kpiCard('Overdue', summary.overdueTasks, summary.overdueTasks > 0 ? 'Needs immediate attention' : 'All on schedule', 'bi-exclamation-triangle', '#ef4444', 'overdue')}
+            <!-- 2. Quick Actions -->
+            <div class="row g-2 mb-3">
+                <div class="col-12 col-sm-4">
+                    <button type="button" class="tf-qa-btn w-100" id="qaCreateTaskBtn">
+                        <span class="tf-stat-icon" style="background:rgba(79,70,229,0.14);color:#4f46e5;"><i class="bi bi-plus-square-fill"></i></span>
+                        <div>
+                            <div class="fw-bold small">Create Task</div>
+                            <div class="tf-xs text-secondary">Add deadline or priority (N)</div>
+                        </div>
+                    </button>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <button type="button" class="tf-qa-btn w-100" id="qaAddNoteBtn">
+                        <span class="tf-stat-icon" style="background:rgba(245,158,11,0.14);color:#f59e0b;"><i class="bi bi-journal-plus"></i></span>
+                        <div>
+                            <div class="fw-bold small">Add Note</div>
+                            <div class="tf-xs text-secondary">Capture quick idea (Shift+N)</div>
+                        </div>
+                    </button>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <button type="button" class="tf-qa-btn w-100" id="qaStartTimerBtn">
+                        <span class="tf-stat-icon" style="background:rgba(16,185,129,0.14);color:#10b981;"><i class="bi bi-play-circle-fill"></i></span>
+                        <div>
+                            <div class="fw-bold small">Start Timer</div>
+                            <div class="tf-xs text-secondary">Open Pomodoro / Stopwatch</div>
+                        </div>
+                    </button>
+                </div>
             </div>
 
-            <!-- 7-Day Velocity + Daily Focus & Distribution -->
+            <!-- 3. Statistics Cards: Total, Pending, Completed, Overdue -->
+            <div class="row g-3 mb-3">
+                ${kpiCard('Total', summary.totalTasks, `${summary.inProgressTasks} currently in progress`, 'bi-collection', '#4f46e5', 'all')}
+                ${kpiCard('Pending', summary.pendingTasks, 'Waiting to be started', 'bi-hourglass-split', '#f59e0b', 'pending')}
+                ${kpiCard('Completed', summary.completedTasks, `${summary.completionPercentage}% completion rate`, 'bi-check2-circle', '#10b981', 'completed')}
+                ${kpiCard('Overdue', summary.overdueTasks, summary.overdueTasks > 0 ? 'Needs immediate attention' : 'All tasks on track', 'bi-exclamation-triangle', '#ef4444', 'overdue')}
+            </div>
+
+            <!-- Smart Assistant Strip -->
+            <div class="tf-card mb-3" style="border-left: 4px solid var(--tf-primary);">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="d-flex align-items-start gap-3 min-w-0">
+                        <span class="tf-stat-icon" style="background:rgba(79,70,229,0.14);color:#4f46e5;">
+                            <i class="bi bi-cpu"></i>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <span class="fw-bold small text-uppercase text-primary">Your Smart Assistant</span>
+                                ${recs.overloadedDays.length ? `<span class="badge text-bg-warning text-dark tf-xs"><i class="bi bi-calendar-exclamation me-1"></i>Busy day: ${TF.formatDate(recs.overloadedDays[0].date)} (${recs.overloadedDays[0].taskCount} tasks)</span>` : ''}
+                            </div>
+                            <div class="small fw-medium">${TF.esc(recs.summaryMessage)}</div>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                        ${recs.topRecommendation ? `<button class="btn btn-sm btn-outline-primary fw-medium" id="dashTopRecBtn" data-task-id="${recs.topRecommendation.taskId}"><i class="bi bi-lightning-charge me-1"></i>Open Top Task</button>` : ''}
+                        <button class="btn btn-sm btn-primary fw-semibold" data-jump="habits"><i class="bi bi-grid-3x3-gap me-1"></i>Habits (${scoreData.habitStreakDays}d)</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Weekly Activity Chart + 5. Daily Goals & 6. Focus Time -->
             <div class="row g-3 mb-3">
                 <div class="col-lg-8">
                     <div class="tf-card h-100 d-flex flex-column">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <div>
-                                <h6 class="fw-bold mb-0">7-Day Productivity Velocity</h6>
-                                <div class="tf-xs text-secondary">Tasks created vs. completed across the past week</div>
+                                <h6 class="fw-bold mb-0">Weekly Activity</h6>
+                                <div class="tf-xs text-secondary">Tasks created vs. completed across the past 7 days</div>
                             </div>
                             <button class="btn btn-sm btn-outline-primary" data-jump="analytics">Full Analytics</button>
                         </div>
-                        <div class="flex-grow-1 position-relative mb-3" style="min-height:210px;">
+                        <div class="flex-grow-1 position-relative mb-3" style="min-height:220px;">
                             <canvas id="dashVelocityChart"></canvas>
                         </div>
                         <div class="row g-2">
@@ -139,61 +197,81 @@ window.TaskFlow = window.TaskFlow || {};
                             </div>
                             <div class="col-4">
                                 <div class="tf-metric-tile">
-                                    <div class="tf-xs text-secondary">Weekly Focus</div>
-                                    <div class="h5 fw-bold tf-kpi-num mb-0">${analytics.totalFocusMinutesThisWeek}m</div>
+                                    <div class="tf-xs text-secondary">Productivity Score</div>
+                                    <div class="h5 fw-bold tf-kpi-num mb-0">${scoreData.score}/100</div>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-lg-4">
-                    <div class="tf-card h-100 d-flex flex-column justify-content-between gap-3">
+                <div class="col-lg-4 d-flex flex-column gap-3">
+                    <!-- Daily Goals Card -->
+                    <div class="tf-card">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold mb-0"><i class="bi bi-bullseye text-primary me-2"></i>Daily Goals</h6>
+                            <button class="btn btn-sm btn-link p-0 text-decoration-none" id="dashManageGoalBtn">Adjust</button>
+                        </div>
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="text-secondary">${summary.dailyGoalCompleted} of ${summary.dailyGoalTarget} tasks done</span>
+                            <span class="fw-bold ${summary.dailyGoalAchieved ? 'text-success' : 'text-primary'}">${summary.dailyGoalProgressPercent}%</span>
+                        </div>
+                        <div class="progress mb-2" style="height:10px;border-radius:999px;">
+                            <div class="progress-bar ${summary.dailyGoalAchieved ? 'bg-success' : ''}" style="width:${summary.dailyGoalProgressPercent}%;border-radius:999px;"></div>
+                        </div>
+                        <div class="tf-xs text-secondary">
+                            ${summary.dailyGoalAchieved ? '<i class="bi bi-check-circle-fill text-success me-1"></i>Daily target achieved!' : 'Complete today\'s goal to build your streak.'}
+                        </div>
+                    </div>
+
+                    <!-- Focus Time Card (Total Pomodoro Hours) -->
+                    <div class="tf-card flex-grow-1 d-flex flex-column justify-content-between">
                         <div>
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <h6 class="fw-bold mb-0">Daily Focus Goal</h6>
-                                <button class="btn btn-sm btn-link p-0 text-decoration-none" id="dashManageGoalBtn">Adjust</button>
+                                <h6 class="fw-bold mb-0"><i class="bi bi-stopwatch text-success me-2"></i>Focus Time</h6>
+                                <button class="btn btn-sm btn-link p-0 text-decoration-none" data-jump="pomodoro">Open Timer</button>
                             </div>
-                            <div class="d-flex justify-content-between small mb-1">
-                                <span class="text-secondary">${summary.dailyGoalCompleted} of ${summary.dailyGoalTarget} tasks</span>
-                                <span class="fw-bold ${summary.dailyGoalAchieved ? 'text-success' : 'text-primary'}">${summary.dailyGoalProgressPercent}%</span>
+                            <div class="d-flex align-items-baseline gap-2 mb-1">
+                                <span class="h2 fw-bold tf-kpi-num mb-0 text-primary">${pomoTotalHours}h</span>
+                                <span class="small text-secondary">Total Pomodoro Hours (${scoreData.pomodoroFocusMinutes} min)</span>
                             </div>
-                            <div class="progress" style="height:10px;border-radius:999px;">
-                                <div class="progress-bar ${summary.dailyGoalAchieved ? 'bg-success' : ''}" style="width:${summary.dailyGoalProgressPercent}%;border-radius:999px;"></div>
-                            </div>
-                            <div class="tf-xs text-secondary mt-1">
-                                ${summary.dailyGoalAchieved ? '<i class="bi bi-check-circle-fill text-success me-1"></i>Daily target achieved!' : 'Complete today\'s target to extend your streak.'}
-                            </div>
-                        </div>
-                        <hr class="my-0 border-secondary-subtle">
-                        <div class="flex-grow-1 d-flex flex-column">
-                            <h6 class="fw-bold mb-2">Workload Breakdown</h6>
-                            <div class="flex-grow-1 position-relative" style="min-height:175px;">
-                                <canvas id="dashOverviewChart"></canvas>
+                            <div class="row g-2 mt-2">
+                                <div class="col-6">
+                                    <div class="tf-metric-tile py-2">
+                                        <div class="tf-xs text-secondary">Today Focus</div>
+                                        <div class="fw-bold small">${scoreData.todayFocusHours}h</div>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="tf-metric-tile py-2">
+                                        <div class="tf-xs text-secondary">All Focus + Sw</div>
+                                        <div class="fw-bold small">${scoreData.totalFocusHoursAllTime}h</div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Actionable Operational Feed -->
+            <!-- 7. Today's Tasks + 8. Upcoming Deadlines + Recent Activities & Workload -->
             <div class="row g-3">
                 <div class="col-lg-4">
                     <div class="tf-card h-100">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <div>
-                                <h6 class="fw-bold mb-0">Today's Focus</h6>
-                                <div class="tf-xs text-secondary">${todayTasks.length} scheduled today</div>
+                                <h6 class="fw-bold mb-0">Today's Tasks</h6>
+                                <div class="tf-xs text-secondary">${todayTasks.length} needing attention today</div>
                             </div>
                             <button class="btn btn-sm btn-link p-0 text-decoration-none" data-jump="today">View all</button>
                         </div>
-                        ${todayTasks.length ? todayTasks.slice(0, 6).map(t => miniTaskRow(t, false)).join('') : `
-                            <div class="tf-empty py-4">
-                                <i class="bi bi-sun"></i>
-                                <div class="small fw-medium mb-2">Clear schedule for today</div>
-                                <button class="btn btn-sm btn-outline-primary" id="dashAddTodayBtn"><i class="bi bi-plus-lg me-1"></i>Schedule Task</button>
-                            </div>
-                        `}
+                        ${todayTasks.length ? todayTasks.slice(0, 6).map(t => miniTaskRow(t, false)).join('') : TF.emptyState({
+                            title: 'Clear schedule for today',
+                            subtitle: 'No urgent tasks scheduled yet.',
+                            illustration: 'tasks',
+                            actionText: 'Schedule Task',
+                            actionId: 'dashAddTodayBtn'
+                        })}
                     </div>
                 </div>
 
@@ -206,20 +284,27 @@ window.TaskFlow = window.TaskFlow || {};
                             </div>
                             <button class="btn btn-sm btn-link p-0 text-decoration-none" data-jump="upcoming">View all</button>
                         </div>
-                        ${upcomingTasks.length ? upcomingTasks.slice(0, 6).map(t => miniTaskRow(t, true)).join('') : '<div class="tf-empty py-4"><i class="bi bi-calendar2-check"></i><div class="small">No upcoming deadlines.</div></div>'}
+                        ${upcomingTasks.length ? upcomingTasks.slice(0, 6).map(t => miniTaskRow(t, true)).join('') : TF.emptyState({
+                            title: 'No upcoming deadlines',
+                            subtitle: 'You have no approaching due dates in the next 14 days.',
+                            illustration: 'calendar'
+                        })}
                     </div>
                 </div>
 
                 <div class="col-lg-4">
                     <div class="tf-card h-100">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
                             <div>
                                 <h6 class="fw-bold mb-0">Recent Activities</h6>
-                                <div class="tf-xs text-secondary">Workspace audit feed</div>
+                                <div class="tf-xs text-secondary">Workspace status mix &amp; activity</div>
                             </div>
-                            ${activities.length ? `<button class="btn btn-sm btn-outline-danger py-0 px-2 tf-xs" id="clearActivitiesBtn"><i class="bi bi-trash me-1"></i>Clear All</button>` : ''}
+                            ${activities.length ? `<button class="btn btn-sm btn-outline-danger py-0 px-2 tf-xs" id="clearActivitiesBtn"><i class="bi bi-trash me-1"></i>Clear</button>` : ''}
                         </div>
-                        ${activities.length ? activities.slice(0, 7).map(a => {
+                        <div class="position-relative mb-2" style="height:125px;">
+                            <canvas id="dashOverviewChart"></canvas>
+                        </div>
+                        ${activities.length ? activities.slice(0, 4).map(a => {
                             const meta = activityMeta(a.action);
                             return `
                             <div class="tf-feed-item d-flex align-items-start justify-content-between gap-2 border-bottom">
@@ -228,7 +313,7 @@ window.TaskFlow = window.TaskFlow || {};
                                         <i class="bi ${meta.icon}"></i>
                                     </span>
                                     <div class="min-w-0">
-                                        <div class="small">${TF.esc(a.description)}</div>
+                                        <div class="small text-truncate">${TF.esc(a.description)}</div>
                                         <div class="tf-xs text-secondary">${TF.formatDateTime(a.createdAt)}</div>
                                     </div>
                                 </div>
@@ -236,16 +321,22 @@ window.TaskFlow = window.TaskFlow || {};
                                     <i class="bi bi-x-lg"></i>
                                 </button>
                             </div>`;
-                        }).join('') : '<div class="tf-empty py-4"><i class="bi bi-activity"></i><div class="small">No recent activity yet.</div></div>'}
+                        }).join('') : TF.emptyState({ title: 'No recent activity', subtitle: 'Your updates will appear here.', illustration: 'bell' })}
                     </div>
                 </div>
             </div>
         `;
 
-        document.getElementById('heroNewTaskBtn').addEventListener('click', () => TF.tasks.openTaskModal());
-        document.getElementById('heroPomoBtn').addEventListener('click', () => TF.navigateTo('pomodoro'));
+        document.getElementById('heroKanbanBtn').addEventListener('click', () => TF.navigateTo('kanban'));
         document.getElementById('heroAnalyticsBtn').addEventListener('click', () => TF.navigateTo('analytics'));
+        document.getElementById('qaCreateTaskBtn').addEventListener('click', () => TF.tasks.openTaskModal());
+        document.getElementById('qaAddNoteBtn').addEventListener('click', () => openNoteModal(null));
+        document.getElementById('qaStartTimerBtn').addEventListener('click', () => TF.navigateTo('pomodoro'));
         document.getElementById('dashManageGoalBtn').addEventListener('click', () => TF.navigateTo('goals'));
+        const topRecBtn = document.getElementById('dashTopRecBtn');
+        if (topRecBtn) {
+            topRecBtn.addEventListener('click', () => TF.tasks.openTaskDetail(Number(topRecBtn.dataset.taskId)));
+        }
         const addTodayBtn = document.getElementById('dashAddTodayBtn');
         if (addTodayBtn) {
             addTodayBtn.addEventListener('click', () => TF.tasks.openTaskModal(null, new Date().toISOString().slice(0, 10)));
@@ -257,7 +348,6 @@ window.TaskFlow = window.TaskFlow || {};
                 if (target === 'all') TF.navigateTo('tasks', { resetFilters: true });
                 else if (target === 'completed') TF.navigateTo('completed');
                 else if (target === 'pending') TF.navigateTo('tasks', { resetFilters: true, status: 'PENDING' });
-                else if (target === 'in_progress') TF.navigateTo('tasks', { resetFilters: true, status: 'IN_PROGRESS' });
                 else if (target === 'overdue') TF.navigateTo('tasks', { resetFilters: true, overdueOnly: true });
             });
         });
@@ -558,10 +648,15 @@ window.TaskFlow = window.TaskFlow || {};
                     </div>
                     <h2 class="h5 fw-bold mb-0 ms-2">${TF.esc(titleLabel)}</h2>
                 </div>
-                <div class="btn-group btn-group-sm">
-                    <button class="btn ${calState.mode === 'month' ? 'btn-primary' : 'btn-outline-primary'}" data-cal-mode="month">Month</button>
-                    <button class="btn ${calState.mode === 'week' ? 'btn-primary' : 'btn-outline-primary'}" data-cal-mode="week">Week</button>
-                    <button class="btn ${calState.mode === 'day' ? 'btn-primary' : 'btn-outline-primary'}" data-cal-mode="day">Day</button>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button class="btn btn-outline-primary btn-sm" id="calWeeklyBtn"><i class="bi bi-calendar-week me-1"></i>Weekly Planner</button>
+                    <button class="btn btn-outline-primary btn-sm" id="openCalSyncBtn"><i class="bi bi-google me-1"></i>Google Calendar Sync</button>
+                    <button class="btn btn-outline-secondary btn-sm" id="exportAllIcsBtn"><i class="bi bi-download me-1"></i>Export .ics</button>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn ${calState.mode === 'month' ? 'btn-primary' : 'btn-outline-primary'}" data-cal-mode="month">Month</button>
+                        <button class="btn ${calState.mode === 'week' ? 'btn-primary' : 'btn-outline-primary'}" data-cal-mode="week">Week</button>
+                        <button class="btn ${calState.mode === 'day' ? 'btn-primary' : 'btn-outline-primary'}" data-cal-mode="day">Day</button>
+                    </div>
                 </div>
             </div>
 
@@ -671,6 +766,81 @@ window.TaskFlow = window.TaskFlow || {};
                 renderCalendar();
             });
         });
+        document.getElementById('exportAllIcsBtn').addEventListener('click', downloadAllCalendarIcs);
+        document.getElementById('openCalSyncBtn').addEventListener('click', openGoogleCalendarSyncModal);
+        document.getElementById('calWeeklyBtn').addEventListener('click', () => TF.navigateTo('weekly'));
+    }
+
+    async function downloadAllCalendarIcs() {
+        try {
+            const res = await TF.api.raw('/api/calendar/export.ics');
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'taskflow-tasks.ics';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            TF.toast('Workspace calendar (.ics) downloaded.');
+        } catch (err) {
+            TF.toast(err.message, 'danger');
+        }
+    }
+
+    async function openGoogleCalendarSyncModal() {
+        const body = document.getElementById('calendarSyncBody');
+        body.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('calendarSyncModal')).show();
+
+        const renderSyncInfo = (info) => {
+            body.innerHTML = `
+                <p class="small text-secondary mb-3">
+                    Synchronize your TaskFlow deadlines with <strong>Google Calendar</strong> using your private live <code>.ics</code> feed, or download an instant snapshot file.
+                </p>
+                <div class="d-grid gap-2 mb-3">
+                    <a href="${TF.esc(info.googleSubscribeUrl)}" target="_blank" rel="noopener" class="btn btn-primary fw-semibold">
+                        <i class="bi bi-calendar-plus me-1"></i>Subscribe in Google Calendar
+                    </a>
+                    <button class="btn btn-outline-secondary" id="syncDownloadIcsBtn">
+                        <i class="bi bi-download me-1"></i>Download Workspace .ics Snapshot
+                    </button>
+                </div>
+                <label class="form-label tf-xs fw-semibold text-secondary mb-1">Private Calendar Subscription URL (Add by URL in Google Calendar)</label>
+                <div class="input-group input-group-sm mb-2">
+                    <input type="text" class="form-control" id="calFeedUrlInput" value="${TF.esc(info.feedUrl)}" readonly>
+                    <button class="btn btn-outline-primary" id="copyCalFeedBtn" type="button">Copy</button>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-3">
+                    <span class="tf-xs text-secondary">Regenerating invalidates old feed URLs.</span>
+                    <button class="btn btn-sm btn-outline-warning" id="regenCalFeedBtn"><i class="bi bi-arrow-clockwise me-1"></i>Regenerate Link</button>
+                </div>
+            `;
+            document.getElementById('syncDownloadIcsBtn').addEventListener('click', downloadAllCalendarIcs);
+            document.getElementById('copyCalFeedBtn').addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText(info.feedUrl);
+                    TF.toast('Subscription URL copied!');
+                } catch {
+                    document.getElementById('calFeedUrlInput').select();
+                    document.execCommand('copy');
+                    TF.toast('Subscription URL copied!');
+                }
+            });
+            document.getElementById('regenCalFeedBtn').addEventListener('click', async () => {
+                const updated = await TF.api.post('/api/calendar/feed-info/regenerate');
+                TF.toast('Private feed link regenerated.', 'info');
+                renderSyncInfo(updated);
+            });
+        };
+
+        try {
+            const info = await TF.api.get('/api/calendar/feed-info');
+            renderSyncInfo(info);
+        } catch (err) {
+            body.innerHTML = `<div class="alert alert-danger small">${TF.esc(err.message)}</div>`;
+        }
     }
 
     // ==================== 4. PERSONAL NOTES ====================
@@ -712,9 +882,18 @@ window.TaskFlow = window.TaskFlow || {};
                             </div>
                         </div>
                     </div>`;
-                }).join('') : '<div class="col-12"><div class="tf-card tf-empty"><i class="bi bi-journal-text"></i><div class="fw-semibold">No notes yet</div><p class="small mb-0">Click "New Note" to jot down your first note.</p></div></div>'}
+                }).join('') : `<div class="col-12"><div class="tf-card">${TF.emptyState({
+                    title: 'No notes yet',
+                    subtitle: 'Capture ideas, meeting notes, or study checklists.',
+                    illustration: 'notes',
+                    actionText: 'Create Note',
+                    actionId: 'emptyAddNoteBtn'
+                })}</div></div>`}
             </div>
         `;
+
+        const emptyAddNoteBtn = document.getElementById('emptyAddNoteBtn');
+        if (emptyAddNoteBtn) emptyAddNoteBtn.addEventListener('click', () => openNoteModal(null));
 
         let timer = null;
         document.getElementById('noteSearchInput').addEventListener('input', (e) => {
@@ -758,20 +937,58 @@ window.TaskFlow = window.TaskFlow || {};
     // ==================== 5. ANALYTICS ====================
     async function renderAnalytics() {
         clearCharts();
-        const data = await TF.api.get('/api/analytics/overview');
+        const [data, scoreData] = await Promise.all([
+            TF.api.get('/api/analytics/overview'),
+            TF.api.get('/api/productivity/score')
+        ]);
         const colors = chartColors();
         const container = document.getElementById('viewContainer');
 
         container.innerHTML = `
             <div class="mb-3">
-                <h2 class="h5 fw-bold mb-0">Productivity Analytics</h2>
-                <p class="text-secondary small mb-0">Real-time insights computed from your database activity.</p>
+                <h2 class="h5 fw-bold mb-0">Productivity Analytics &amp; Focus Statistics</h2>
+                <p class="text-secondary small mb-0">Real-time productivity score, focus hours, and completion trends computed from your database.</p>
             </div>
+
+            <div class="tf-card mb-3">
+                <div class="row g-3 align-items-center">
+                    <div class="col-lg-5 d-flex align-items-center gap-3">
+                        <div class="tf-score-circle">
+                            <div class="h3 fw-bold mb-0">${scoreData.score}</div>
+                            <div class="tf-xs text-secondary">/ 100 pts</div>
+                        </div>
+                        <div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <span class="h6 fw-bold mb-0">Productivity Score</span>
+                                <span class="badge text-bg-primary">${TF.esc(scoreData.grade)}</span>
+                            </div>
+                            <p class="small text-secondary mb-2">${TF.esc(scoreData.advice)}</p>
+                            <div class="d-flex flex-wrap gap-2 tf-xs">
+                                <span class="badge text-bg-light text-dark border">Total Focus: <strong>${scoreData.totalFocusHoursAllTime}h</strong></span>
+                                <span class="badge text-bg-light text-dark border">This Week: <strong>${scoreData.weeklyFocusHours}h</strong></span>
+                                <span class="badge text-bg-light text-dark border">Today: <strong>${scoreData.todayFocusHours}h</strong></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-7">
+                        <div class="row g-2">
+                            ${scorePillarBar('Task Completion', scoreData.taskCompletionPoints, 40, '#4f46e5')}
+                            ${scorePillarBar('Focus Time', scoreData.focusTimePoints, 25, '#0ea5e9')}
+                            ${scorePillarBar('Streak &amp; Goals', scoreData.streakGoalPoints, 20, '#f59e0b')}
+                            ${scorePillarBar('Habit Consistency', scoreData.habitPoints, 15, '#10b981')}
+                        </div>
+                        <div class="tf-xs text-secondary mt-2">
+                            Focus breakdown (all-time): <strong>${scoreData.pomodoroFocusMinutes}m</strong> Pomodoro + <strong>${scoreData.stopwatchFocusMinutes}m</strong> Stopwatch
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="row g-3 mb-3">
                 ${statCard('Productivity Rate', data.productivityPercentage + '%', 'bi-graph-up-arrow', '#4f46e5')}
-                ${statCard('Most Productive Day', data.mostProductiveDay, 'bi-award', '#10b981')}
+                ${statCard('Total Focused Hours', scoreData.totalFocusHoursAllTime + 'h', 'bi-hourglass-split', '#0ea5e9')}
                 ${statCard('Current Streak', data.currentStreakDays + ' days', 'bi-fire', '#f59e0b')}
-                ${statCard('Weekly Focus Time', data.totalFocusMinutesThisWeek + ' min', 'bi-stopwatch', '#0ea5e9')}
+                ${statCard('Most Productive Day', data.mostProductiveDay, 'bi-award', '#10b981')}
             </div>
 
             <div class="row g-3">
@@ -869,21 +1086,141 @@ window.TaskFlow = window.TaskFlow || {};
         }));
     }
 
-    // ==================== 6. DAILY GOALS ====================
+    // ==================== 6. DAILY GOALS & SMART ASSISTANT ====================
+    let recTab = 'recommended';
+
     async function renderDailyGoals() {
-        const [todayGoal, history] = await Promise.all([
-            TF.api.get('/api/goals/today'),
-            TF.api.get('/api/goals/history')
+        const todayGoal = await TF.api.get('/api/goals/today');
+        const [history, summary, recs] = await Promise.all([
+            TF.api.get('/api/goals/history'),
+            TF.api.get('/api/dashboard/summary'),
+            TF.api.get('/api/recommendations')
         ]);
+
+        const achievedDays = history.filter(g => g.achieved).length;
+        const achievementRate = history.length ? Math.round((achievedDays * 100) / history.length) : 0;
+
+        const renderRecList = (items, emptyMsg) => {
+            if (!items || !items.length) {
+                return `<div class="tf-empty py-3"><i class="bi bi-check2-circle"></i><div class="small">${TF.esc(emptyMsg)}</div></div>`;
+            }
+            return items.map((item, idx) => `
+                <div class="tf-feed-item d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom">
+                    <div class="d-flex align-items-start gap-2 min-w-0">
+                        <span class="badge rounded-pill ${idx === 0 && recTab === 'recommended' ? 'text-bg-primary' : 'text-bg-secondary'} mt-1">#${idx + 1}</span>
+                        <div class="min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="fw-semibold small js-rec-open" data-id="${item.taskId}" style="cursor:pointer;">${TF.esc(item.title)}</span>
+                                <span class="badge tf-prio-${item.priority}">${item.priority}</span>
+                                ${item.overdue ? '<span class="badge text-bg-danger">OVERDUE</span>' : ''}
+                                ${item.categoryName ? `<span class="tf-xs fw-medium" style="color:${TF.esc(item.categoryColor || '#6366f1')}">● ${TF.esc(item.categoryName)}</span>` : ''}
+                            </div>
+                            <div class="tf-xs text-secondary mt-1">
+                                <i class="bi bi-lightbulb text-warning me-1"></i>${TF.esc(item.reason)}
+                                ${item.dueDate ? ` · Due ${TF.formatDate(item.dueDate)}` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-1 flex-shrink-0">
+                        <button class="btn btn-sm btn-outline-success js-rec-complete" data-id="${item.taskId}" title="Mark as completed"><i class="bi bi-check2"></i> Done</button>
+                        <button class="btn btn-sm btn-outline-secondary js-rec-open" data-id="${item.taskId}" title="View details"><i class="bi bi-eye"></i></button>
+                    </div>
+                </div>
+            `).join('');
+        };
+
+        const renderBusyDays = (days) => {
+            if (!days || !days.length) {
+                return '<div class="tf-empty py-3"><i class="bi bi-calendar-check"></i><div class="small">No overloaded days detected in the next 14 days.</div></div>';
+            }
+            return days.map(d => `
+                <div class="tf-feed-item d-flex align-items-center justify-content-between gap-2 border-bottom">
+                    <div>
+                        <div class="fw-semibold small text-warning-emphasis"><i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>${TF.formatDate(d.date)} · ${d.taskCount} tasks scheduled</div>
+                        <div class="tf-xs text-secondary">${TF.esc(d.message)}</div>
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary flex-shrink-0 js-jump-cal" data-date="${d.date}">Inspect</button>
+                </div>
+            `).join('');
+        };
+
+        const activeTabHtml = () => {
+            if (recTab === 'overdue') return renderRecList(recs.overdueTasks, 'No overdue tasks! Great job staying on top of deadlines.');
+            if (recTab === 'high') return renderRecList(recs.highPriorityTasks, 'No active high-priority tasks right now.');
+            if (recTab === 'approaching') return renderRecList(recs.approachingDeadlineTasks, 'No deadlines in the next 3 days.');
+            if (recTab === 'busy') return renderBusyDays(recs.overloadedDays);
+            return renderRecList(recs.recommendedTasks, 'All caught up! Add a new task to receive recommendations.');
+        };
+
         const container = document.getElementById('viewContainer');
         container.innerHTML = `
-            <div class="mb-3">
-                <h2 class="h5 fw-bold mb-0">Daily Goals</h2>
-                <p class="text-secondary small mb-0">Set daily completion targets and track your consistency.</p>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Daily Goals &amp; Smart Assistant</h2>
+                    <p class="text-secondary small mb-0">Set daily completion targets, monitor streaks, and get rule-based task recommendations.</p>
+                </div>
+                <button class="btn btn-primary btn-sm fw-semibold" id="goalsNewTaskBtn"><i class="bi bi-plus-lg me-1"></i>New Task</button>
             </div>
+
+            <!-- Goal Summary KPIs -->
+            <div class="row g-3 mb-3">
+                ${statCard("Today's Progress", `${todayGoal.completedCount} / ${todayGoal.targetCount}`, 'bi-bullseye', '#4f46e5')}
+                ${statCard('Current Streak', `${summary.productivityStreakDays} days`, 'bi-fire', '#f59e0b')}
+                ${statCard('Goals Achieved', `${achievedDays} / ${history.length}`, 'bi-trophy', '#10b981')}
+                ${statCard('Consistency Rate', `${achievementRate}%`, 'bi-graph-up-arrow', '#0ea5e9')}
+            </div>
+
+            <!-- Your Smart Assistant -->
+            <div class="tf-card mb-3" style="border-left: 4px solid var(--tf-primary);">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="tf-hero-pill tf-pill-date"><i class="bi bi-cpu"></i>Your Smart Assistant</span>
+                            <span class="tf-xs text-secondary">Rule-based priority &amp; deadline advisor</span>
+                        </div>
+                        <p class="fw-medium mb-0 mt-2">"${TF.esc(recs.summaryMessage)}"</p>
+                    </div>
+                    ${recs.topRecommendation ? `
+                    <div class="p-2 rounded border bg-body-tertiary d-flex align-items-center gap-3 flex-shrink-0">
+                        <div>
+                            <div class="tf-xs text-secondary fw-semibold text-uppercase">Start Next</div>
+                            <div class="small fw-bold">${TF.esc(recs.topRecommendation.title)}</div>
+                            <div class="tf-xs text-primary">${TF.esc(recs.topRecommendation.reason)}</div>
+                        </div>
+                        <button class="btn btn-sm btn-success fw-semibold js-rec-complete" data-id="${recs.topRecommendation.taskId}">
+                            <i class="bi bi-check2-circle me-1"></i>Complete
+                        </button>
+                    </div>` : ''}
+                </div>
+
+                <!-- Smart Insights Strip -->
+                <div class="row g-2 mb-3">
+                    ${recs.insights.map(ins => `
+                        <div class="col-md-6 col-xl-3">
+                            <div class="p-2 rounded border h-100 bg-body-tertiary">
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <span class="badge text-bg-${ins.severity}">${TF.esc(ins.title)}</span>
+                                </div>
+                                <div class="tf-xs text-secondary">${TF.esc(ins.message)}</div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+
+                <!-- Recommendation Category Tabs -->
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    <button class="btn btn-sm ${recTab === 'recommended' ? 'btn-primary' : 'btn-outline-secondary'} js-rec-tab" data-tab="recommended">Recommended Order (${recs.recommendedTasks.length})</button>
+                    <button class="btn btn-sm ${recTab === 'overdue' ? 'btn-danger' : 'btn-outline-danger'} js-rec-tab" data-tab="overdue">Overdue (${recs.overdueCount})</button>
+                    <button class="btn btn-sm ${recTab === 'high' ? 'btn-primary' : 'btn-outline-secondary'} js-rec-tab" data-tab="high">High Priority (${recs.highPriorityCount})</button>
+                    <button class="btn btn-sm ${recTab === 'approaching' ? 'btn-primary' : 'btn-outline-secondary'} js-rec-tab" data-tab="approaching">Deadlines Soon (${recs.approachingDeadlineTasks.length})</button>
+                    <button class="btn btn-sm ${recTab === 'busy' ? 'btn-warning text-dark' : 'btn-outline-secondary'} js-rec-tab" data-tab="busy">Busy Days (${recs.overloadedDays.length})</button>
+                </div>
+                <div id="smartRecTabBody">${activeTabHtml()}</div>
+            </div>
+
             <div class="row g-3">
                 <div class="col-lg-5">
-                    <div class="tf-card">
+                    <div class="tf-card h-100">
                         <h6 class="fw-bold mb-3">Today's Target (${TF.formatDate(todayGoal.goalDate)})</h6>
                         <div class="alert ${todayGoal.achieved ? 'alert-success' : 'alert-primary'} py-2 small">
                             <i class="bi ${todayGoal.achieved ? 'bi-trophy-fill' : 'bi-bullseye'} me-1"></i>
@@ -893,12 +1230,22 @@ window.TaskFlow = window.TaskFlow || {};
                             <span>Completed: <strong>${todayGoal.completedCount}</strong> / ${todayGoal.targetCount}</span>
                             <span class="fw-bold">${todayGoal.progressPercentage}%</span>
                         </div>
-                        <div class="progress mb-4" style="height:12px;">
-                            <div class="progress-bar ${todayGoal.achieved ? 'bg-success' : ''}" style="width:${todayGoal.progressPercentage}%"></div>
+                        <div class="progress mb-3" style="height:12px;border-radius:999px;">
+                            <div class="progress-bar ${todayGoal.achieved ? 'bg-success' : ''}" style="width:${todayGoal.progressPercentage}%;border-radius:999px;"></div>
                         </div>
+
+                        <div class="mb-3">
+                            <div class="tf-xs text-secondary fw-semibold mb-1">Quick Presets</div>
+                            <div class="btn-group btn-group-sm w-100">
+                                ${[3, 5, 8, 10].map(n => `
+                                    <button type="button" class="btn ${todayGoal.targetCount === n ? 'btn-primary' : 'btn-outline-secondary'} js-goal-preset" data-target="${n}">${n} tasks</button>
+                                `).join('')}
+                            </div>
+                        </div>
+
                         <form id="goalTargetForm" class="d-flex gap-2 align-items-end">
                             <div class="flex-grow-1">
-                                <label class="form-label small fw-medium" for="goalTargetInput">Daily Task Target</label>
+                                <label class="form-label small fw-medium" for="goalTargetInput">Custom Daily Target</label>
                                 <input type="number" class="form-control" id="goalTargetInput" min="1" max="100" value="${todayGoal.targetCount}" required>
                             </div>
                             <button type="submit" class="btn btn-primary fw-semibold">Update Target</button>
@@ -906,21 +1253,28 @@ window.TaskFlow = window.TaskFlow || {};
                     </div>
                 </div>
                 <div class="col-lg-7">
-                    <div class="tf-card">
+                    <div class="tf-card h-100">
                         <h6 class="fw-bold mb-3">Goal History (Last 30 Days)</h6>
                         <div class="table-responsive">
                             <table class="table table-sm align-middle mb-0">
-                                <thead><tr><th>Date</th><th>Completed</th><th>Target</th><th>Progress</th><th>Status</th></tr></thead>
+                                <thead><tr><th>Date</th><th>Completed</th><th>Target</th><th style="min-width:120px;">Progress</th><th>Status</th></tr></thead>
                                 <tbody>
-                                    ${history.map(g => `
+                                    ${history.length ? history.map(g => `
                                         <tr>
                                             <td>${TF.formatDate(g.goalDate)}</td>
                                             <td>${g.completedCount}</td>
                                             <td>${g.targetCount}</td>
-                                            <td>${g.progressPercentage}%</td>
+                                            <td>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <div class="progress flex-grow-1" style="height:6px;">
+                                                        <div class="progress-bar ${g.achieved ? 'bg-success' : ''}" style="width:${g.progressPercentage}%"></div>
+                                                    </div>
+                                                    <span class="tf-xs">${g.progressPercentage}%</span>
+                                                </div>
+                                            </td>
                                             <td>${g.achieved ? '<span class="badge text-bg-success">Achieved</span>' : '<span class="badge text-bg-secondary">In Progress</span>'}</td>
                                         </tr>
-                                    `).join('')}
+                                    `).join('') : '<tr><td colspan="5" class="text-center text-secondary small py-3">No goal history yet.</td></tr>'}
                                 </tbody>
                             </table>
                         </div>
@@ -928,6 +1282,44 @@ window.TaskFlow = window.TaskFlow || {};
                 </div>
             </div>
         `;
+
+        document.getElementById('goalsNewTaskBtn').addEventListener('click', () => TF.tasks.openTaskModal());
+
+        container.querySelectorAll('.js-rec-tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                recTab = btn.dataset.tab;
+                renderDailyGoals();
+            });
+        });
+
+        container.querySelectorAll('.js-rec-complete').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                await TF.api.patch(`/api/tasks/${btn.dataset.id}/status`, { status: 'COMPLETED' });
+                TF.toast('Recommended task completed!');
+                TF.refreshBadgeCounts();
+                renderDailyGoals();
+            });
+        });
+
+        container.querySelectorAll('.js-rec-open').forEach(el => {
+            el.addEventListener('click', () => TF.tasks.openTaskDetail(Number(el.dataset.id)));
+        });
+
+        container.querySelectorAll('.js-jump-cal').forEach(btn => {
+            btn.addEventListener('click', () => {
+                calState.anchor = new Date(btn.dataset.date + 'T00:00:00');
+                calState.mode = 'day';
+                TF.navigateTo('calendar');
+            });
+        });
+
+        container.querySelectorAll('.js-goal-preset').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                await TF.api.put('/api/goals/today', { targetCount: Number(btn.dataset.target) });
+                TF.toast(`Daily target set to ${btn.dataset.target} tasks!`);
+                renderDailyGoals();
+            });
+        });
 
         document.getElementById('goalTargetForm').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -960,9 +1352,15 @@ window.TaskFlow = window.TaskFlow || {};
 
         const container = document.getElementById('viewContainer');
         container.innerHTML = `
-            <div class="mb-3">
-                <h2 class="h5 fw-bold mb-0">Pomodoro Focus Timer</h2>
-                <p class="text-secondary small mb-0">Stay focused in timed intervals and track completed focus sessions.</p>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Pomodoro Focus Timer</h2>
+                    <p class="text-secondary small mb-0">Stay focused in timed intervals and track completed focus sessions.</p>
+                </div>
+                <div class="btn-group btn-group-sm">
+                    <button class="btn btn-primary" type="button"><i class="bi bi-stopwatch me-1"></i>Pomodoro</button>
+                    <button class="btn btn-outline-primary" type="button" id="pomoTabStopwatchBtn"><i class="bi bi-alarm me-1"></i>Stopwatch</button>
+                </div>
             </div>
             <div class="row g-3">
                 <div class="col-lg-5">
@@ -1170,6 +1568,7 @@ window.TaskFlow = window.TaskFlow || {};
             document.getElementById(id).addEventListener('change', applyCustomDurations);
         });
 
+        document.getElementById('pomoTabStopwatchBtn').addEventListener('click', () => TF.navigateTo('stopwatch'));
         updateClockUI();
     }
 
@@ -1208,7 +1607,7 @@ window.TaskFlow = window.TaskFlow || {};
                             <button class="btn btn-sm btn-outline-danger js-del-notif" data-id="${n.id}"><i class="bi bi-trash"></i></button>
                         </div>
                     </div>
-                `).join('') : '<div class="tf-empty py-4"><i class="bi bi-bell-slash"></i><div class="small">No notifications to display.</div></div>'}
+                `).join('') : TF.emptyState({ title: 'No notifications to display', subtitle: 'You are all caught up on alerts and reminders.', illustration: 'bell' })}
             </div>
         `;
 
@@ -1463,6 +1862,53 @@ window.TaskFlow = window.TaskFlow || {};
                 TF.toast(err.message, 'danger');
             }
         });
+
+        document.getElementById('habitForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('habitFormId').value;
+            const payload = {
+                name: document.getElementById('habitName').value.trim(),
+                description: document.getElementById('habitDescription').value.trim() || null,
+                frequency: document.getElementById('habitFrequency').value,
+                targetPerWeek: Number(document.getElementById('habitTargetPerWeek').value || 7),
+                color: document.getElementById('habitColor').value,
+                icon: document.getElementById('habitIcon').value
+            };
+            try {
+                if (id) await TF.api.put(`/api/habits/${id}`, payload);
+                else await TF.api.post('/api/habits', payload);
+                bootstrap.Modal.getInstance(document.getElementById('habitModal')).hide();
+                TF.toast(id ? 'Habit updated!' : 'Habit created!');
+                renderHabits();
+            } catch (err) {
+                TF.toast(err.message, 'danger');
+            }
+        });
+
+        document.getElementById('templateForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('templateFormId').value;
+            const catVal = document.getElementById('tplCategory').value;
+            const payload = {
+                name: document.getElementById('tplName').value.trim(),
+                title: document.getElementById('tplTitle').value.trim(),
+                description: document.getElementById('tplDescription').value.trim() || null,
+                categoryId: catVal ? Number(catVal) : null,
+                priority: document.getElementById('tplPriority').value,
+                recurrenceType: document.getElementById('tplRecurrence').value,
+                recurrenceInterval: Number(document.getElementById('tplInterval').value || 1),
+                defaultSubtasks: document.getElementById('tplSubtasks').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+            };
+            try {
+                if (id) await TF.api.put(`/api/templates/${id}`, payload);
+                else await TF.api.post('/api/templates', payload);
+                bootstrap.Modal.getInstance(document.getElementById('templateModal')).hide();
+                TF.toast(id ? 'Template updated!' : 'Template created!');
+                renderTemplates();
+            } catch (err) {
+                TF.toast(err.message, 'danger');
+            }
+        });
     }
 
     // ==================== 7B. STOPWATCH ====================
@@ -1506,9 +1952,15 @@ window.TaskFlow = window.TaskFlow || {};
         const statusBadge = swState.running ? 'text-bg-success' : (swState.accumulatedMs > 0 ? 'text-bg-warning text-dark' : 'text-bg-secondary');
 
         container.innerHTML = `
-            <div class="mb-3">
-                <h2 class="h5 fw-bold mb-0">Productivity Stopwatch</h2>
-                <p class="text-secondary small mb-0">Track exact open-ended work time, record laps, and save sessions to your log.</p>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Productivity Stopwatch</h2>
+                    <p class="text-secondary small mb-0">Track exact open-ended work time, record laps, and save sessions to your log.</p>
+                </div>
+                <div class="btn-group btn-group-sm">
+                    <button class="btn btn-outline-primary" type="button" id="swTabPomoBtn"><i class="bi bi-stopwatch me-1"></i>Pomodoro</button>
+                    <button class="btn btn-primary" type="button"><i class="bi bi-alarm me-1"></i>Stopwatch</button>
+                </div>
             </div>
             <div class="row g-3">
                 <div class="col-lg-5">
@@ -1629,6 +2081,7 @@ window.TaskFlow = window.TaskFlow || {};
             }, 50);
         }
 
+        document.getElementById('swTabPomoBtn').addEventListener('click', () => TF.navigateTo('pomodoro'));
         document.getElementById('swTaskSelect').addEventListener('change', (e) => {
             swState.taskId = e.target.value;
         });
@@ -1727,11 +2180,1131 @@ window.TaskFlow = window.TaskFlow || {};
         });
     }
 
+    function scorePillarBar(label, pts, max, color) {
+        const pct = max > 0 ? Math.min(100, Math.round((pts * 100) / max)) : 0;
+        return `
+            <div class="col-sm-6">
+                <div class="d-flex justify-content-between tf-xs mb-1">
+                    <span class="fw-medium">${label}</span>
+                    <span class="fw-semibold">${pts} / ${max}</span>
+                </div>
+                <div class="progress" style="height:6px;">
+                    <div class="progress-bar" style="width:${pct}%;background:${color};"></div>
+                </div>
+            </div>
+        `;
+    }
+
+    // ==================== 11. WEEKLY PLANNER ====================
+    function getMondayOfWeek(dateObj) {
+        const d = new Date(dateObj);
+        d.setHours(0, 0, 0, 0);
+        const day = d.getDay();
+        const diff = day === 0 ? -6 : 1 - day;
+        d.setDate(d.getDate() + diff);
+        return d;
+    }
+
+    let weekPlannerMonday = getMondayOfWeek(new Date());
+
+    async function renderWeeklyPlanner() {
+        const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const monday = new Date(weekPlannerMonday);
+        const sunday = new Date(monday);
+        sunday.setDate(monday.getDate() + 6);
+
+        const tasks = await TF.api.get(`/api/tasks/calendar?startDate=${iso(monday)}&endDate=${iso(sunday)}`);
+        const byDate = {};
+        const days = [];
+        for (let i = 0; i < 7; i++) {
+            const d = new Date(monday);
+            d.setDate(monday.getDate() + i);
+            const key = iso(d);
+            days.push({
+                iso: key,
+                dayName: d.toLocaleDateString(undefined, { weekday: 'short' }),
+                dateLabel: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+                isToday: key === iso(new Date())
+            });
+            byDate[key] = [];
+        }
+        tasks.forEach(t => {
+            if (t.dueDate && byDate[t.dueDate]) byDate[t.dueDate].push(t);
+        });
+
+        const totalWeek = tasks.length;
+        const doneWeek = tasks.filter(t => t.status === 'COMPLETED').length;
+        const container = document.getElementById('viewContainer');
+        container.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Weekly Planner</h2>
+                    <p class="text-secondary small mb-0">
+                        Plan Monday–Sunday at a glance (${days[0].dateLabel} – ${days[6].dateLabel}). Drag cards between days to reschedule.
+                    </p>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button class="btn btn-outline-primary btn-sm" id="wkBackCalBtn"><i class="bi bi-calendar3 me-1"></i>Calendar View</button>
+                    <span class="badge text-bg-light text-dark border">${doneWeek} / ${totalWeek} completed this week</span>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary" id="wkPrevBtn"><i class="bi bi-chevron-left"></i></button>
+                        <button class="btn btn-outline-secondary" id="wkThisBtn">This Week</button>
+                        <button class="btn btn-outline-secondary" id="wkNextBtn"><i class="bi bi-chevron-right"></i></button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tf-week-board">
+                ${days.map(day => {
+                    const list = byDate[day.iso];
+                    return `
+                        <div class="tf-week-col ${day.isToday ? 'tf-week-col-today' : ''}" data-week-date="${day.iso}">
+                            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                <div>
+                                    <div class="fw-bold small ${day.isToday ? 'text-primary' : ''}">${day.dayName} ${day.isToday ? '· Today' : ''}</div>
+                                    <div class="tf-xs text-secondary">${day.dateLabel}</div>
+                                </div>
+                                <button class="btn btn-sm btn-outline-primary py-0 px-2 js-wk-add" data-date="${day.iso}" title="Add task for ${day.dateLabel}">
+                                    <i class="bi bi-plus"></i>
+                                </button>
+                            </div>
+                            <div class="flex-grow-1 tf-week-list">
+                                ${list.length ? list.map(t => `
+                                    <div class="tf-week-task-card" draggable="true" data-task-id="${t.id}">
+                                        <div class="d-flex align-items-start gap-2">
+                                            <input class="form-check-input mt-1 js-wk-toggle" type="checkbox" data-id="${t.id}" ${t.status === 'COMPLETED' ? 'checked' : ''}>
+                                            <div class="min-w-0 flex-grow-1 js-wk-open" data-id="${t.id}" style="cursor:pointer;">
+                                                <div class="small fw-semibold ${t.status === 'COMPLETED' ? 'tf-task-title-done' : ''}">${TF.esc(t.title)}</div>
+                                                <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                                    <span class="badge tf-prio-${t.priority}" style="font-size:0.65rem;">${t.priority}</span>
+                                                    ${t.categoryName ? `<span class="tf-xs" style="color:${TF.esc(t.categoryColor || '#6366f1')}">● ${TF.esc(t.categoryName)}</span>` : ''}
+                                                    ${t.dueTime ? `<span class="tf-xs text-secondary">${t.dueTime.slice(0, 5)}</span>` : ''}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `).join('') : '<div class="tf-xs text-secondary text-center py-4 opacity-75">Drop tasks here</div>'}
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+
+        document.getElementById('wkBackCalBtn').addEventListener('click', () => TF.navigateTo('calendar'));
+        document.getElementById('wkPrevBtn').addEventListener('click', () => {
+            weekPlannerMonday.setDate(weekPlannerMonday.getDate() - 7);
+            renderWeeklyPlanner();
+        });
+        document.getElementById('wkNextBtn').addEventListener('click', () => {
+            weekPlannerMonday.setDate(weekPlannerMonday.getDate() + 7);
+            renderWeeklyPlanner();
+        });
+        document.getElementById('wkThisBtn').addEventListener('click', () => {
+            weekPlannerMonday = getMondayOfWeek(new Date());
+            renderWeeklyPlanner();
+        });
+
+        container.querySelectorAll('.js-wk-add').forEach(btn => {
+            btn.addEventListener('click', () => TF.tasks.openTaskModal(null, btn.dataset.date));
+        });
+        container.querySelectorAll('.js-wk-open').forEach(el => {
+            el.addEventListener('click', () => TF.tasks.openTaskDetail(Number(el.dataset.id)));
+        });
+        container.querySelectorAll('.js-wk-toggle').forEach(cb => {
+            cb.addEventListener('change', async () => {
+                await TF.api.patch(`/api/tasks/${cb.dataset.id}/status`, { status: cb.checked ? 'COMPLETED' : 'PENDING' });
+                TF.refreshBadgeCounts();
+                renderWeeklyPlanner();
+            });
+        });
+
+        let draggedId = null;
+        container.querySelectorAll('.tf-week-task-card').forEach(card => {
+            card.addEventListener('dragstart', (e) => {
+                draggedId = card.dataset.taskId;
+                e.dataTransfer.setData('text/plain', draggedId);
+            });
+        });
+        container.querySelectorAll('.tf-week-col').forEach(col => {
+            col.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                col.classList.add('tf-drop-active');
+            });
+            col.addEventListener('dragleave', () => col.classList.remove('tf-drop-active'));
+            col.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                col.classList.remove('tf-drop-active');
+                const taskId = e.dataTransfer.getData('text/plain') || draggedId;
+                const targetDate = col.dataset.weekDate;
+                if (!taskId || !targetDate) return;
+                await TF.api.patch(`/api/tasks/${taskId}/reschedule?dueDate=${encodeURIComponent(targetDate)}`);
+                TF.toast(`Task rescheduled to ${TF.formatDate(targetDate)}.`);
+                TF.refreshBadgeCounts();
+                renderWeeklyPlanner();
+            });
+        });
+    }
+
+    // ==================== 12. HABIT TRACKER & HEATMAP ====================
+    async function renderHabits() {
+        const dash = await TF.api.get('/api/habits');
+        const container = document.getElementById('viewContainer');
+
+        const mapByDate = {};
+        dash.heatmap.forEach(d => { mapByDate[d.date] = d; });
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const startSun = new Date(today);
+        startSun.setDate(today.getDate() - 139 - today.getDay());
+        const weeks = [];
+        const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const cur = new Date(startSun);
+        while (cur <= today) {
+            const col = [];
+            for (let i = 0; i < 7; i++) {
+                const dateIso = iso(cur);
+                const info = mapByDate[dateIso];
+                const future = cur > today;
+                col.push({ dateIso, info, future });
+                cur.setDate(cur.getDate() + 1);
+            }
+            weeks.push(col);
+        }
+
+        const last7Dates = [];
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date(today);
+            d.setDate(today.getDate() - i);
+            last7Dates.push({
+                iso: iso(d),
+                shortDay: d.toLocaleDateString(undefined, { weekday: 'narrow' })
+            });
+        }
+
+        container.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Habit Tracker &amp; Streak System</h2>
+                    <p class="text-secondary small mb-0">Build daily coding, reading, and fitness consistency with live streaks and a contribution heatmap.</p>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-primary btn-sm" id="addStarterHabitsBtn"><i class="bi bi-stars me-1"></i>Load Starter Habits</button>
+                    <button class="btn btn-primary btn-sm fw-semibold" id="newHabitBtn"><i class="bi bi-plus-lg me-1"></i>New Habit</button>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                ${statCard('Completed Today', `${dash.completedTodayCount} / ${dash.totalHabits}`, 'bi-check2-all', '#10b981')}
+                ${statCard('Current Best Streak', `${dash.bestCurrentStreak} days`, 'bi-fire', '#f59e0b')}
+                ${statCard('Longest Streak Ever', `${dash.bestLongestStreak} days`, 'bi-trophy', '#4f46e5')}
+                ${statCard('Active Habits', dash.totalHabits, 'bi-repeat', '#0ea5e9')}
+            </div>
+
+            <div class="tf-card mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h6 class="fw-bold mb-0"><i class="bi bi-grid-3x3-gap me-2 text-success"></i>Daily Activity Heatmap (Last 20 Weeks)</h6>
+                    <div class="d-flex align-items-center gap-1 tf-xs text-secondary">
+                        <span>Less</span>
+                        <span class="tf-heat-cell tf-heat-0"></span>
+                        <span class="tf-heat-cell tf-heat-1"></span>
+                        <span class="tf-heat-cell tf-heat-2"></span>
+                        <span class="tf-heat-cell tf-heat-3"></span>
+                        <span class="tf-heat-cell tf-heat-4"></span>
+                        <span>More</span>
+                    </div>
+                </div>
+                <div class="tf-heatmap-scroll">
+                    <div class="tf-heatmap-cols">
+                        ${weeks.map(col => `
+                            <div class="tf-heatmap-week">
+                                ${col.map(cell => {
+                                    if (cell.future) return '<div class="tf-heat-cell" style="opacity:0.2;"></div>';
+                                    const lvl = cell.info ? cell.info.level : 0;
+                                    const done = cell.info ? cell.info.completedCount : 0;
+                                    const tot = cell.info ? cell.info.totalHabits : dash.totalHabits;
+                                    return `<div class="tf-heat-cell tf-heat-${lvl}" title="${cell.dateIso}: ${done}/${tot} habits completed"></div>`;
+                                }).join('')}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+
+            ${dash.habits.length ? `
+                <div class="row g-3">
+                    ${dash.habits.map(h => `
+                        <div class="col-lg-6">
+                            <div class="tf-card h-100">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="tf-stat-icon" style="background:${TF.esc(h.color)}20;color:${TF.esc(h.color)};">
+                                            <i class="bi ${TF.esc(h.icon)}"></i>
+                                        </span>
+                                        <div>
+                                            <div class="fw-bold">${TF.esc(h.name)}</div>
+                                            <div class="tf-xs text-secondary">${h.frequency} · Target ${h.targetPerWeek}d/week${h.description ? ` · ${TF.esc(h.description)}` : ''}</div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex gap-1">
+                                        <button class="btn btn-sm ${h.completedToday ? 'btn-success' : 'btn-outline-success'} js-habit-today" data-id="${h.id}">
+                                            <i class="bi ${h.completedToday ? 'bi-check-circle-fill' : 'bi-circle'} me-1"></i>${h.completedToday ? 'Done Today' : 'Check Off'}
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-secondary js-edit-habit" data-id="${h.id}"><i class="bi bi-pencil"></i></button>
+                                        <button class="btn btn-sm btn-outline-danger js-del-habit" data-id="${h.id}"><i class="bi bi-trash"></i></button>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-3 my-2 tf-xs">
+                                    <span><i class="bi bi-fire text-warning me-1"></i>Current Streak: <strong>${h.currentStreak} days</strong></span>
+                                    <span><i class="bi bi-trophy text-primary me-1"></i>Longest Streak: <strong>${h.longestStreak} days</strong></span>
+                                </div>
+
+                                <div class="d-flex align-items-center gap-1 my-2">
+                                    <span class="tf-xs text-secondary me-1">Last 7d:</span>
+                                    ${last7Dates.map(d => {
+                                        const isDone = (h.recentCompletedDates || []).includes(d.iso);
+                                        return `<button type="button" class="tf-habit-day-pill ${isDone ? 'done' : ''} js-habit-day"
+                                            style="${isDone ? `background:${TF.esc(h.color)};` : ''}"
+                                            data-id="${h.id}" data-date="${d.iso}" title="${d.iso}">${d.shortDay}</button>`;
+                                    }).join('')}
+                                </div>
+
+                                <div class="row g-2 mt-1">
+                                    <div class="col-6">
+                                        <div class="d-flex justify-content-between tf-xs mb-1"><span>Weekly</span><span>${h.weeklyProgressPercent}%</span></div>
+                                        <div class="progress" style="height:6px;"><div class="progress-bar" style="width:${h.weeklyProgressPercent}%;background:${TF.esc(h.color)};"></div></div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="d-flex justify-content-between tf-xs mb-1"><span>Monthly</span><span>${h.monthlyProgressPercent}%</span></div>
+                                        <div class="progress" style="height:6px;"><div class="progress-bar bg-success" style="width:${h.monthlyProgressPercent}%;"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            ` : `<div class="tf-card">${TF.emptyState({
+                title: 'No habits tracked yet',
+                subtitle: 'Load starter habits (DSA, Books, Exercise, Java) or create a custom daily habit.',
+                illustration: 'habits',
+                actionText: 'Create Custom Habit',
+                actionId: 'emptyNewHabitBtn'
+            })}</div>`}
+        `;
+
+        const emptyHabitBtn = document.getElementById('emptyNewHabitBtn');
+        if (emptyHabitBtn) emptyHabitBtn.addEventListener('click', () => openHabitModal(null));
+
+        document.getElementById('newHabitBtn').addEventListener('click', () => openHabitModal(null));
+        document.getElementById('addStarterHabitsBtn').addEventListener('click', async () => {
+            const res = await TF.api.post('/api/habits/starters');
+            TF.toast(Array.isArray(res) && res.length ? `Added ${res.length} starter habit(s)!` : 'Starter habits are already in your list!');
+            renderHabits();
+        });
+        container.querySelectorAll('.js-habit-today').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                await TF.api.post(`/api/habits/${btn.dataset.id}/toggle`);
+                renderHabits();
+            });
+        });
+        container.querySelectorAll('.js-habit-day').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                await TF.api.post(`/api/habits/${btn.dataset.id}/toggle?date=${encodeURIComponent(btn.dataset.date)}`);
+                renderHabits();
+            });
+        });
+        container.querySelectorAll('.js-edit-habit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const h = dash.habits.find(x => x.id === Number(btn.dataset.id));
+                if (h) openHabitModal(h);
+            });
+        });
+        container.querySelectorAll('.js-del-habit').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (await TF.confirm('Delete Habit', 'Delete this habit and all its check-in history?')) {
+                    await TF.api.del(`/api/habits/${btn.dataset.id}`);
+                    TF.toast('Habit deleted.', 'info');
+                    renderHabits();
+                }
+            });
+        });
+    }
+
+    function openHabitModal(habit) {
+        document.getElementById('habitModalTitle').textContent = habit ? 'Edit Habit' : 'New Habit';
+        document.getElementById('habitFormId').value = habit ? habit.id : '';
+        document.getElementById('habitName').value = habit ? habit.name : '';
+        document.getElementById('habitDescription').value = habit && habit.description ? habit.description : '';
+        document.getElementById('habitFrequency').value = habit ? habit.frequency : 'DAILY';
+        document.getElementById('habitTargetPerWeek').value = habit ? habit.targetPerWeek : 7;
+        document.getElementById('habitColor').value = habit ? habit.color : '#10b981';
+        document.getElementById('habitIcon').value = habit ? habit.icon : 'bi-code-square';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('habitModal')).show();
+    }
+
+    // ==================== 13. TASK TEMPLATES ====================
+    async function renderTemplates() {
+        const templates = await TF.api.get('/api/templates');
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const container = document.getElementById('viewContainer');
+        container.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Reusable Task Templates</h2>
+                    <p class="text-secondary small mb-0">Standardize recurring workflows and launch pre-filled tasks with subtasks in one click.</p>
+                </div>
+                <button class="btn btn-primary btn-sm fw-semibold" id="newTemplateBtn"><i class="bi bi-plus-lg me-1"></i>New Template</button>
+            </div>
+            ${templates.length ? `
+                <div class="row g-3">
+                    ${templates.map(tpl => `
+                        <div class="col-md-6 col-xl-4">
+                            <div class="tf-card h-100 d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <div>
+                                            <span class="tf-xs text-primary fw-semibold text-uppercase">${TF.esc(tpl.name)}</span>
+                                            <h6 class="fw-bold mb-0 mt-1">${TF.esc(tpl.title)}</h6>
+                                        </div>
+                                        <div class="btn-group btn-group-sm">
+                                            <button class="btn btn-outline-secondary js-edit-tpl" data-id="${tpl.id}"><i class="bi bi-pencil"></i></button>
+                                            <button class="btn btn-outline-danger js-del-tpl" data-id="${tpl.id}"><i class="bi bi-trash"></i></button>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-1 mb-2">
+                                        <span class="badge tf-prio-${tpl.priority}">${tpl.priority}</span>
+                                        ${tpl.categoryName ? `<span class="badge text-bg-light text-dark border">${TF.esc(tpl.categoryName)}</span>` : ''}
+                                        ${tpl.recurrenceType !== 'NONE' ? `<span class="badge text-bg-info text-dark">${tpl.recurrenceType}</span>` : ''}
+                                    </div>
+                                    ${tpl.description ? `<p class="small text-secondary mb-2">${TF.esc(tpl.description)}</p>` : ''}
+                                    ${(tpl.defaultSubtasks && tpl.defaultSubtasks.length) ? `<div class="tf-xs text-secondary mb-3"><i class="bi bi-list-check me-1"></i>Includes ${tpl.defaultSubtasks.length} default subtask(s)</div>` : ''}
+                                </div>
+                                <div class="d-flex gap-2 pt-2 border-top">
+                                    <input type="date" class="form-control form-control-sm js-tpl-date" value="${todayIso}">
+                                    <button class="btn btn-sm btn-primary flex-shrink-0 js-use-tpl" data-id="${tpl.id}"><i class="bi bi-play-fill me-1"></i>Use</button>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            ` : `<div class="tf-card">${TF.emptyState({
+                title: 'No task templates yet',
+                subtitle: 'Save reusable templates for study routines, code reviews, or weekly check-ins.',
+                illustration: 'tasks',
+                actionText: 'New Template',
+                actionId: 'emptyNewTplBtn'
+            })}</div>`}
+        `;
+
+        const emptyTplBtn = document.getElementById('emptyNewTplBtn');
+        if (emptyTplBtn) emptyTplBtn.addEventListener('click', () => openTemplateModal(null));
+
+        document.getElementById('newTemplateBtn').addEventListener('click', () => openTemplateModal(null));
+        container.querySelectorAll('.js-edit-tpl').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const tpl = templates.find(t => t.id === Number(btn.dataset.id));
+                if (tpl) openTemplateModal(tpl);
+            });
+        });
+        container.querySelectorAll('.js-del-tpl').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (await TF.confirm('Delete Template', 'Delete this task template?')) {
+                    await TF.api.del(`/api/templates/${btn.dataset.id}`);
+                    TF.toast('Template deleted.', 'info');
+                    renderTemplates();
+                }
+            });
+        });
+        container.querySelectorAll('.js-use-tpl').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const dateInput = btn.closest('.d-flex').querySelector('.js-tpl-date');
+                const dueDate = dateInput && dateInput.value ? `?dueDate=${encodeURIComponent(dateInput.value)}` : '';
+                const created = await TF.api.post(`/api/templates/${btn.dataset.id}/create-task${dueDate}`);
+                TF.toast(`Created task "${created.title}"!`);
+                TF.refreshBadgeCounts();
+            });
+        });
+    }
+
+    async function openTemplateModal(tpl) {
+        await TF.tasks.loadCategoriesCache();
+        const cats = await TF.api.get('/api/categories');
+        const sel = document.getElementById('tplCategory');
+        sel.innerHTML = '<option value="">Uncategorized</option>' +
+            cats.map(c => `<option value="${c.id}">${TF.esc(c.name)}</option>`).join('');
+
+        document.getElementById('templateModalTitle').textContent = tpl ? 'Edit Task Template' : 'New Task Template';
+        document.getElementById('templateFormId').value = tpl ? tpl.id : '';
+        document.getElementById('tplName').value = tpl ? tpl.name : '';
+        document.getElementById('tplTitle').value = tpl ? tpl.title : '';
+        document.getElementById('tplDescription').value = tpl && tpl.description ? tpl.description : '';
+        sel.value = tpl && tpl.categoryId ? String(tpl.categoryId) : '';
+        document.getElementById('tplPriority').value = tpl ? tpl.priority : 'MEDIUM';
+        document.getElementById('tplRecurrence').value = tpl ? tpl.recurrenceType : 'NONE';
+        document.getElementById('tplInterval').value = tpl ? tpl.recurrenceInterval : 1;
+        document.getElementById('tplSubtasks').value = tpl && Array.isArray(tpl.defaultSubtasks) ? tpl.defaultSubtasks.join('\n') : '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('templateModal')).show();
+    }
+
+    // ==================== 14. KANBAN BOARD ====================
+    let kanbanPriorityFilter = '';
+
+    async function renderKanban() {
+        const params = new URLSearchParams({ page: '0', size: '200', sortBy: 'priority', sortDir: 'asc' });
+        if (kanbanPriorityFilter) params.set('priority', kanbanPriorityFilter);
+        const page = await TF.api.get(`/api/tasks?${params.toString()}`);
+        const tasks = page.content || [];
+
+        const columns = [
+            { status: 'PENDING', title: 'To Do', accent: '#f59e0b', icon: 'bi-hourglass-split' },
+            { status: 'IN_PROGRESS', title: 'In Progress', accent: '#0ea5e9', icon: 'bi-lightning-charge' },
+            { status: 'ON_HOLD', title: 'On Hold', accent: '#94a3b8', icon: 'bi-pause-circle' },
+            { status: 'COMPLETED', title: 'Done', accent: '#10b981', icon: 'bi-check2-circle' }
+        ];
+
+        const container = document.getElementById('viewContainer');
+        container.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Kanban Board</h2>
+                    <p class="text-secondary small mb-0">Drag &amp; drop tasks across stages to update workflow status in real time.</p>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <select class="form-select form-select-sm" id="kanbanPrioFilter" style="width:150px;">
+                        <option value="">All Priorities</option>
+                        <option value="HIGH" ${kanbanPriorityFilter === 'HIGH' ? 'selected' : ''}>High Priority</option>
+                        <option value="MEDIUM" ${kanbanPriorityFilter === 'MEDIUM' ? 'selected' : ''}>Medium Priority</option>
+                        <option value="LOW" ${kanbanPriorityFilter === 'LOW' ? 'selected' : ''}>Low Priority</option>
+                    </select>
+                    <button class="btn btn-outline-secondary btn-sm" id="kanbanListViewBtn"><i class="bi bi-list-task me-1"></i>List View</button>
+                    <button class="btn btn-primary btn-sm fw-semibold" id="kanbanAddTaskBtn"><i class="bi bi-plus-lg me-1"></i>Add Task</button>
+                </div>
+            </div>
+
+            <div class="tf-kanban-board">
+                ${columns.map(col => {
+                    const colTasks = tasks.filter(t => t.status === col.status);
+                    return `
+                        <div class="tf-kanban-col" data-status="${col.status}">
+                            <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi ${col.icon}" style="color:${col.accent};"></i>
+                                    <span class="fw-bold small">${col.title}</span>
+                                </div>
+                                <span class="badge rounded-pill text-bg-secondary">${colTasks.length}</span>
+                            </div>
+                            <div class="flex-grow-1">
+                                ${colTasks.length ? colTasks.map(t => `
+                                    <div class="tf-kanban-card" draggable="true" data-task-id="${t.id}">
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                            <span class="badge tf-prio-${t.priority}" style="font-size:0.65rem;">${t.priority}</span>
+                                            <div class="d-flex gap-1">
+                                                ${t.overdue ? '<span class="badge text-bg-danger" style="font-size:0.65rem;">Overdue</span>' : ''}
+                                                <button class="btn btn-link btn-sm text-danger p-0 js-kb-del" data-id="${t.id}" data-title="${TF.esc(t.title)}" title="Delete task"><i class="bi bi-trash"></i></button>
+                                            </div>
+                                        </div>
+                                        <div class="fw-semibold small mb-1 js-kb-open ${t.status === 'COMPLETED' ? 'tf-task-title-done' : ''}" data-id="${t.id}" style="cursor:pointer;">${TF.esc(t.title)}</div>
+                                        <div class="d-flex flex-wrap align-items-center gap-2 tf-xs text-secondary">
+                                            ${t.categoryName ? `<span style="color:${TF.esc(t.categoryColor || '#6366f1')}">● ${TF.esc(t.categoryName)}</span>` : ''}
+                                            ${t.dueDate ? `<span><i class="bi bi-calendar-event me-1"></i>${TF.formatDate(t.dueDate)}</span>` : ''}
+                                            ${t.subtaskTotal ? `<span><i class="bi bi-list-check me-1"></i>${t.subtaskCompleted}/${t.subtaskTotal}</span>` : ''}
+                                        </div>
+                                    </div>
+                                `).join('') : TF.emptyState({ title: `No ${col.title} tasks`, subtitle: 'Drag a card here', illustration: 'kanban' })}
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+
+        document.getElementById('kanbanPrioFilter').addEventListener('change', (e) => {
+            kanbanPriorityFilter = e.target.value;
+            renderKanban();
+        });
+        document.getElementById('kanbanListViewBtn').addEventListener('click', () => TF.navigateTo('tasks', { resetFilters: true }));
+        document.getElementById('kanbanAddTaskBtn').addEventListener('click', () => TF.tasks.openTaskModal());
+
+        container.querySelectorAll('.js-kb-open').forEach(el => {
+            el.addEventListener('click', () => TF.tasks.openTaskDetail(Number(el.dataset.id)));
+        });
+        container.querySelectorAll('.js-kb-del').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const ok = await TF.confirm('Delete Task', `Are you sure you want to permanently delete "${btn.dataset.title}"?`);
+                if (!ok) return;
+                await TF.api.del(`/api/tasks/${btn.dataset.id}`);
+                TF.toast('Task deleted permanently.', 'info');
+                TF.refreshBadgeCounts();
+                renderKanban();
+            });
+        });
+
+        let draggedTaskId = null;
+        container.querySelectorAll('.tf-kanban-card').forEach(card => {
+            card.addEventListener('dragstart', (e) => {
+                draggedTaskId = card.dataset.taskId;
+                e.dataTransfer.setData('text/plain', draggedTaskId);
+            });
+        });
+        container.querySelectorAll('.tf-kanban-col').forEach(col => {
+            col.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                col.classList.add('tf-drop-active');
+            });
+            col.addEventListener('dragleave', () => col.classList.remove('tf-drop-active'));
+            col.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                col.classList.remove('tf-drop-active');
+                const id = e.dataTransfer.getData('text/plain') || draggedTaskId;
+                const status = col.dataset.status;
+                if (!id || !status) return;
+                await TF.api.patch(`/api/tasks/${id}/status`, { status });
+                TF.toast(`Moved task to ${status.replace('_', ' ')}!`);
+                TF.refreshBadgeCounts();
+                renderKanban();
+            });
+        });
+    }
+
+    // ==================== 15. AI PRODUCTIVITY ASSISTANT ====================
+    async function renderAiAssistant() {
+        const plans = await TF.api.get('/api/ai/plans');
+        const container = document.getElementById('viewContainer');
+        container.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0"><i class="bi bi-stars text-primary me-2"></i>AI Study &amp; Productivity Assistant</h2>
+                    <p class="text-secondary small mb-0">Describe your preparation goal in natural language to generate daily tasks, schedules, topics, and progress targets.</p>
+                </div>
+            </div>
+
+            <div class="tf-card mb-3">
+                <form id="aiGenerateForm" class="row g-2 align-items-end">
+                    <div class="col-lg-7">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Your Learning or Preparation Goal *</label>
+                        <input type="text" class="form-control" id="aiGoalPrompt" required minlength="4" maxlength="500"
+                            placeholder="e.g. I want to prepare for my Java interview in 15 days">
+                    </div>
+                    <div class="col-6 col-lg-2">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Days (Auto/Override)</label>
+                        <input type="number" class="form-control" id="aiDurationDays" min="3" max="60" placeholder="Auto">
+                    </div>
+                    <div class="col-6 col-lg-1">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Hrs/Day</label>
+                        <input type="number" class="form-control" id="aiDailyHours" min="1" max="12" value="2">
+                    </div>
+                    <div class="col-lg-2 d-grid">
+                        <button type="submit" class="btn btn-primary fw-semibold"><i class="bi bi-magic me-1"></i>Generate Plan</button>
+                    </div>
+                </form>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <span class="tf-xs text-secondary align-self-center">Try:</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 tf-xs js-ai-preset" data-prompt="I want to prepare for my Java interview in 15 days.">Java Interview (15d)</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 tf-xs js-ai-preset" data-prompt="Master DSA & LeetCode patterns in 12 days.">DSA Prep (12d)</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 tf-xs js-ai-preset" data-prompt="Build Frontend React & UI mastery in 7 days.">Frontend Sprint (7d)</button>
+                </div>
+            </div>
+
+            ${plans.length ? plans.map(plan => `
+                <div class="tf-card mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <h6 class="fw-bold mb-0">${TF.esc(plan.title)}</h6>
+                                <span class="badge text-bg-primary">${TF.esc(plan.topic)}</span>
+                                <span class="badge text-bg-light text-dark border">${plan.dailyHours}h / day</span>
+                            </div>
+                            <div class="tf-xs text-secondary mt-1">Goal: "${TF.esc(plan.goalPrompt)}"</div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="btn btn-sm btn-outline-primary js-ai-sync" data-id="${plan.id}"><i class="bi bi-calendar-plus me-1"></i>Sync to My Tasks</button>
+                            <button class="btn btn-sm btn-outline-danger js-ai-del" data-id="${plan.id}"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between tf-xs mb-1">
+                        <span>Progress: <strong>${plan.completedCount}</strong> / ${plan.totalItems} topics completed</span>
+                        <span class="fw-bold text-primary">${plan.progressPercent}%</span>
+                    </div>
+                    <div class="progress mb-3" style="height:8px;border-radius:999px;">
+                        <div class="progress-bar ${plan.progressPercent === 100 ? 'bg-success' : ''}" style="width:${plan.progressPercent}%;border-radius:999px;"></div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr class="tf-xs text-secondary">
+                                    <th style="width:40px;">Done</th>
+                                    <th style="width:110px;">Date</th>
+                                    <th>Topic &amp; Daily Task</th>
+                                    <th style="width:90px;">Target</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${plan.items.map(item => `
+                                    <tr>
+                                        <td>
+                                            <input type="checkbox" class="form-check-input js-ai-toggle" data-plan-id="${plan.id}" data-item-id="${item.id}" ${item.completed ? 'checked' : ''}>
+                                        </td>
+                                        <td class="tf-xs text-secondary">${TF.formatDate(item.targetDate)}</td>
+                                        <td>
+                                            <div class="small fw-semibold ${item.completed ? 'tf-task-title-done' : ''}">${TF.esc(item.topic)}</div>
+                                            <div class="tf-xs text-secondary">${TF.esc(item.dailyTask)} ${item.syncedTaskId ? '<span class="badge text-bg-success ms-1">Synced</span>' : ''}</div>
+                                        </td>
+                                        <td class="tf-xs fw-medium">${item.focusMinutes}m</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `).join('') : `<div class="tf-card">${TF.emptyState({
+                title: 'No AI study plans yet',
+                subtitle: 'Enter a goal like "I want to prepare for my Java interview in 15 days" above to generate a structured roadmap.',
+                illustration: 'tasks'
+            })}</div>`}
+        `;
+
+        container.querySelectorAll('.js-ai-preset').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('aiGoalPrompt').value = btn.dataset.prompt;
+            });
+        });
+
+        document.getElementById('aiGenerateForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const durVal = document.getElementById('aiDurationDays').value;
+            try {
+                await TF.api.post('/api/ai/plans/generate', {
+                    goalPrompt: document.getElementById('aiGoalPrompt').value.trim(),
+                    durationDays: durVal ? Number(durVal) : null,
+                    dailyHours: Number(document.getElementById('aiDailyHours').value || 2)
+                });
+                TF.toast('AI study plan generated!');
+                renderAiAssistant();
+            } catch (err) {
+                TF.toast(err.message, 'danger');
+            }
+        });
+
+        container.querySelectorAll('.js-ai-toggle').forEach(cb => {
+            cb.addEventListener('change', async () => {
+                await TF.api.post(`/api/ai/plans/${cb.dataset.planId}/items/${cb.dataset.itemId}/toggle`);
+                renderAiAssistant();
+            });
+        });
+
+        container.querySelectorAll('.js-ai-sync').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                await TF.api.post(`/api/ai/plans/${btn.dataset.id}/sync-tasks`);
+                TF.toast('Unsynced study plan days added to My Tasks!');
+                TF.refreshBadgeCounts();
+                renderAiAssistant();
+            });
+        });
+
+        container.querySelectorAll('.js-ai-del').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                if (await TF.confirm('Delete Study Plan', 'Delete this AI-generated study plan permanently?')) {
+                    await TF.api.del(`/api/ai/plans/${btn.dataset.id}`);
+                    TF.toast('Study plan deleted.', 'info');
+                    renderAiAssistant();
+                }
+            });
+        });
+    }
+
+    // ==================== 16. TEAM COLLABORATION WORKSPACE ====================
+    let activeTeamId = null;
+
+    async function renderTeams() {
+        const teams = await TF.api.get('/api/teams');
+        if (teams.length && (!activeTeamId || !teams.some(t => t.id === activeTeamId))) {
+            activeTeamId = teams[0].id;
+        }
+        const selected = teams.find(t => t.id === activeTeamId) || null;
+        const container = document.getElementById('viewContainer');
+
+        container.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0"><i class="bi bi-people text-primary me-2"></i>Team Collaboration Workspace</h2>
+                    <p class="text-secondary small mb-0">Create teams, invite members, assign tasks, discuss in comments, and share files securely.</p>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-lg-7">
+                    <form id="createTeamForm" class="tf-card d-flex flex-wrap gap-2 align-items-end">
+                        <div class="flex-grow-1" style="min-width:160px;">
+                            <label class="form-label tf-xs fw-semibold text-secondary mb-1">Create New Team</label>
+                            <input type="text" class="form-control form-control-sm" id="newTeamName" required maxlength="120" placeholder="Team name (e.g. Backend Engineering)">
+                        </div>
+                        <div class="flex-grow-1" style="min-width:160px;">
+                            <label class="form-label tf-xs fw-semibold text-secondary mb-1">Description</label>
+                            <input type="text" class="form-control form-control-sm" id="newTeamDesc" maxlength="400" placeholder="Optional mission statement">
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold"><i class="bi bi-plus-lg me-1"></i>Create Team</button>
+                    </form>
+                </div>
+                <div class="col-lg-5">
+                    <form id="joinTeamForm" class="tf-card d-flex gap-2 align-items-end">
+                        <div class="flex-grow-1">
+                            <label class="form-label tf-xs fw-semibold text-secondary mb-1">Join Team With Invite Code</label>
+                            <input type="text" class="form-control form-control-sm" id="joinInviteCode" required placeholder="e.g. TF-AB12CD">
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary btn-sm fw-semibold">Join Team</button>
+                    </form>
+                </div>
+            </div>
+
+            ${teams.length ? `
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    ${teams.map(t => `
+                        <button type="button" class="btn btn-sm ${t.id === selected?.id ? 'btn-primary' : 'btn-outline-secondary'} js-select-team" data-id="${t.id}">
+                            ${TF.esc(t.name)} <span class="badge text-bg-light text-dark ms-1">${t.totalTasks}</span>
+                        </button>
+                    `).join('')}
+                </div>
+                ${selected ? renderSelectedTeamHtml(selected) : ''}
+            ` : `<div class="tf-card">${TF.emptyState({
+                title: 'No teams yet',
+                subtitle: 'Create a collaborative workspace above or join an existing team with an invite code.',
+                illustration: 'kanban'
+            })}</div>`}
+        `;
+
+        document.getElementById('createTeamForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                const created = await TF.api.post('/api/teams', {
+                    name: document.getElementById('newTeamName').value.trim(),
+                    description: document.getElementById('newTeamDesc').value.trim() || null
+                });
+                activeTeamId = created.id;
+                TF.toast(`Team "${created.name}" created!`);
+                renderTeams();
+            } catch (err) {
+                TF.toast(err.message, 'danger');
+            }
+        });
+
+        document.getElementById('joinTeamForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                const joined = await TF.api.post('/api/teams/join', {
+                    inviteCode: document.getElementById('joinInviteCode').value.trim()
+                });
+                activeTeamId = joined.id;
+                TF.toast(`Joined "${joined.name}"!`);
+                renderTeams();
+            } catch (err) {
+                TF.toast(err.message, 'danger');
+            }
+        });
+
+        container.querySelectorAll('.js-select-team').forEach(btn => {
+            btn.addEventListener('click', () => {
+                activeTeamId = Number(btn.dataset.id);
+                renderTeams();
+            });
+        });
+
+        if (selected) bindSelectedTeamEvents(selected, container);
+    }
+
+    function renderSelectedTeamHtml(team) {
+        const pct = team.totalTasks === 0 ? 0 : Math.round((team.completedTasks * 100) / team.totalTasks);
+        return `
+            <div class="tf-card mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-1">${TF.esc(team.name)}</h5>
+                        ${team.description ? `<p class="small text-secondary mb-2">${TF.esc(team.description)}</p>` : ''}
+                        <div class="d-flex flex-wrap align-items-center gap-2 tf-xs">
+                            <span class="badge text-bg-light text-dark border">Invite Code: <strong id="teamInviteText">${TF.esc(team.inviteCode)}</strong></span>
+                            <button class="btn btn-sm btn-outline-secondary py-0 tf-xs" id="copyTeamCodeBtn">Copy Code</button>
+                            <span class="text-secondary">${team.completedTasks}/${team.totalTasks} tasks done (${pct}%)</span>
+                        </div>
+                    </div>
+                    ${team.owner ? `<button class="btn btn-sm btn-outline-danger" id="deleteTeamBtn"><i class="bi bi-trash me-1"></i>Delete Team</button>` : ''}
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-lg-8">
+                    <div class="tf-card mb-3">
+                        <h6 class="fw-bold mb-2">Assign Team Task</h6>
+                        <form id="teamTaskForm" class="row g-2 align-items-end">
+                            <div class="col-md-5">
+                                <input type="text" class="form-control form-control-sm" id="ttTitle" required maxlength="200" placeholder="Task title...">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <select class="form-select form-select-sm" id="ttAssignee">
+                                    <option value="">Unassigned</option>
+                                    ${team.members.map(m => `<option value="${m.userId}">${TF.esc(m.fullName)} (@${TF.esc(m.username)})</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <select class="form-select form-select-sm" id="ttPriority">
+                                    <option value="HIGH">High</option>
+                                    <option value="MEDIUM" selected>Medium</option>
+                                    <option value="LOW">Low</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 d-grid">
+                                <button type="submit" class="btn btn-primary btn-sm">Add</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="tf-card">
+                        <h6 class="fw-bold mb-3">Shared Tasks &amp; Discussion</h6>
+                        ${team.tasks.length ? team.tasks.map(task => `
+                            <div class="border rounded p-3 mb-2">
+                                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                                    <div>
+                                        <span class="fw-semibold ${task.status === 'COMPLETED' ? 'tf-task-title-done' : ''}">${TF.esc(task.title)}</span>
+                                        <span class="badge tf-prio-${task.priority} ms-1">${task.priority}</span>
+                                        <div class="tf-xs text-secondary mt-1">
+                                            Created by ${TF.esc(task.createdByName)}
+                                            ${task.assigneeName ? ` · Assigned to <strong>${TF.esc(task.assigneeName)}</strong>` : ' · Unassigned'}
+                                        </div>
+                                    </div>
+                                    <select class="form-select form-select-sm js-tt-status" data-task-id="${task.id}" style="width:135px;">
+                                        ${['PENDING', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'].map(s => `<option value="${s}" ${task.status === s ? 'selected' : ''}>${s.replace('_', ' ')}</option>`).join('')}
+                                    </select>
+                                </div>
+                                ${task.comments.length ? `
+                                    <div class="bg-body-tertiary rounded p-2 mb-2">
+                                        ${task.comments.map(c => `
+                                            <div class="tf-xs mb-1"><strong>${TF.esc(c.authorName)}:</strong> ${TF.esc(c.content)}</div>
+                                        `).join('')}
+                                    </div>
+                                ` : ''}
+                                <form class="input-group input-group-sm js-tt-comment-form" data-task-id="${task.id}">
+                                    <input type="text" class="form-control" required maxlength="2000" placeholder="Write a comment...">
+                                    <button class="btn btn-outline-primary" type="submit">Comment</button>
+                                </form>
+                            </div>
+                        `).join('') : TF.emptyState({ title: 'No shared tasks yet', subtitle: 'Create your first team task above.', illustration: 'tasks' })}
+                    </div>
+                </div>
+
+                <div class="col-lg-4 d-flex flex-column gap-3">
+                    <div class="tf-card">
+                        <h6 class="fw-bold mb-2">Members (${team.members.length})</h6>
+                        <form id="teamInviteForm" class="input-group input-group-sm mb-3">
+                            <input type="text" class="form-control" id="inviteUserInput" required placeholder="Invite username or email">
+                            <button class="btn btn-outline-primary" type="submit">Invite</button>
+                        </form>
+                        ${team.members.map(m => `
+                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom small">
+                                <div>
+                                    <div class="fw-semibold">${TF.esc(m.fullName)}</div>
+                                    <div class="tf-xs text-secondary">@${TF.esc(m.username)}</div>
+                                </div>
+                                <span class="badge ${m.role === 'OWNER' ? 'text-bg-primary' : 'text-bg-secondary'}">${m.role}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    <div class="tf-card">
+                        <h6 class="fw-bold mb-2">Shared Files (${team.files.length})</h6>
+                        <form id="teamFileForm" class="input-group input-group-sm mb-3">
+                            <input type="file" class="form-control" id="teamFileInput" required>
+                            <button class="btn btn-primary" type="submit">Share</button>
+                        </form>
+                        ${team.files.length ? team.files.map(f => `
+                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom small">
+                                <div class="min-w-0">
+                                    <div class="text-truncate fw-medium">${TF.esc(f.originalFilename)}</div>
+                                    <div class="tf-xs text-secondary">${TF.esc(f.uploadedByName)} · ${Math.max(1, Math.round(f.fileSize / 1024))} KB</div>
+                                </div>
+                                <a href="/api/teams/${team.id}/files/${f.id}/download" class="btn btn-sm btn-outline-secondary ms-2"><i class="bi bi-download"></i></a>
+                            </div>
+                        `).join('') : '<div class="tf-xs text-secondary">No files shared yet.</div>'}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function bindSelectedTeamEvents(team, container) {
+        const copyBtn = document.getElementById('copyTeamCodeBtn');
+        if (copyBtn) {
+            copyBtn.addEventListener('click', async () => {
+                await navigator.clipboard?.writeText(team.inviteCode);
+                TF.toast('Team invite code copied!');
+            });
+        }
+        const delBtn = document.getElementById('deleteTeamBtn');
+        if (delBtn) {
+            delBtn.addEventListener('click', async () => {
+                if (await TF.confirm('Delete Team', `Delete "${team.name}" and all shared tasks/files?`)) {
+                    await TF.api.del(`/api/teams/${team.id}`);
+                    activeTeamId = null;
+                    TF.toast('Team deleted.', 'info');
+                    renderTeams();
+                }
+            });
+        }
+        document.getElementById('teamInviteForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                await TF.api.post(`/api/teams/${team.id}/invite`, {
+                    usernameOrEmail: document.getElementById('inviteUserInput').value.trim()
+                });
+                TF.toast('Member added to team!');
+                renderTeams();
+            } catch (err) {
+                TF.toast(err.message, 'danger');
+            }
+        });
+        document.getElementById('teamTaskForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const assigneeVal = document.getElementById('ttAssignee').value;
+            try {
+                await TF.api.post(`/api/teams/${team.id}/tasks`, {
+                    title: document.getElementById('ttTitle').value.trim(),
+                    assigneeId: assigneeVal ? Number(assigneeVal) : null,
+                    priority: document.getElementById('ttPriority').value
+                });
+                TF.toast('Team task created!');
+                renderTeams();
+            } catch (err) {
+                TF.toast(err.message, 'danger');
+            }
+        });
+        container.querySelectorAll('.js-tt-status').forEach(sel => {
+            sel.addEventListener('change', async () => {
+                await TF.api.patch(`/api/teams/${team.id}/tasks/${sel.dataset.taskId}/status`, { status: sel.value });
+                TF.toast('Team task status updated!');
+                renderTeams();
+            });
+        });
+        container.querySelectorAll('.js-tt-comment-form').forEach(form => {
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const input = form.querySelector('input');
+                await TF.api.post(`/api/teams/${team.id}/tasks/${form.dataset.taskId}/comments`, { content: input.value.trim() });
+                renderTeams();
+            });
+        });
+        document.getElementById('teamFileForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('teamFileInput');
+            if (!input.files.length) return;
+            const fd = new FormData();
+            fd.append('file', input.files[0]);
+            try {
+                await TF.api.post(`/api/teams/${team.id}/files`, fd);
+                TF.toast('File shared with team!');
+                renderTeams();
+            } catch (err) {
+                TF.toast(err.message, 'danger');
+            }
+        });
+    }
+
+    // ==================== 17. PRODUCTIVITY GAMIFICATION ====================
+    async function renderGamification() {
+        const g = await TF.api.get('/api/gamification');
+        const container = document.getElementById('viewContainer');
+        container.innerHTML = `
+            <div class="tf-hero-card mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <span class="badge text-bg-warning text-dark fw-bold"><i class="bi bi-trophy-fill me-1"></i>Level ${g.currentLevel}</span>
+                            <span class="badge text-bg-primary">${TF.esc(g.rankTitle)}</span>
+                            <span class="badge text-bg-light text-dark border">${g.unlockedBadgeCount} / ${g.totalBadgeCount} Badges</span>
+                        </div>
+                        <h2 class="h4 fw-bold mb-1">${g.totalXp} Total XP</h2>
+                        <div class="small text-secondary">${g.levelProgressXp} / ${g.nextLevelXp} XP to Level ${g.currentLevel + 1}</div>
+                    </div>
+                    <div style="min-width:240px;flex:0 1 320px;">
+                        <div class="d-flex justify-content-between tf-xs fw-semibold mb-1">
+                            <span>Level Progress</span>
+                            <span>${g.levelProgressPercent}%</span>
+                        </div>
+                        <div class="progress" style="height:12px;border-radius:999px;">
+                            <div class="progress-bar bg-warning" style="width:${g.levelProgressPercent}%;border-radius:999px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                ${statCard('Tasks Completed', g.tasksCompletedCount, 'bi-check2-circle', '#10b981')}
+                ${statCard('Goals Achieved', g.goalsAchievedCount, 'bi-bullseye', '#4f46e5')}
+                ${statCard('Current Streak', g.currentStreakDays + ' days', 'bi-fire', '#f59e0b')}
+                ${statCard('Focus Minutes', g.focusMinutesTotal + 'm', 'bi-stopwatch', '#0ea5e9')}
+            </div>
+
+            <div class="tf-card mb-3">
+                <h6 class="fw-bold mb-3"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>Weekly Challenges</h6>
+                <div class="row g-3">
+                    ${g.weeklyChallenges.map(c => `
+                        <div class="col-md-4">
+                            <div class="border rounded p-3 h-100 ${c.completed ? 'border-success' : ''}">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <div class="fw-bold small">${TF.esc(c.title)}</div>
+                                    <span class="badge ${c.completed ? 'text-bg-success' : 'text-bg-warning text-dark'}">+${c.xpReward} XP</span>
+                                </div>
+                                <div class="tf-xs text-secondary mb-2">${TF.esc(c.description)}</div>
+                                <div class="d-flex justify-content-between tf-xs mb-1">
+                                    <span>${c.currentProgress} / ${c.targetProgress}</span>
+                                    <span>${c.progressPercent}%</span>
+                                </div>
+                                <div class="progress" style="height:7px;">
+                                    <div class="progress-bar ${c.completed ? 'bg-success' : ''}" style="width:${c.progressPercent}%;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+
+            <div class="tf-card">
+                <h6 class="fw-bold mb-3"><i class="bi bi-award-fill text-primary me-2"></i>Achievement Badges</h6>
+                <div class="row g-3">
+                    ${g.achievements.map(a => `
+                        <div class="col-md-6 col-xl-4">
+                            <div class="border rounded p-3 h-100 d-flex align-items-start gap-3 ${a.unlocked ? '' : 'opacity-50'}">
+                                <span class="tf-stat-icon" style="background:${a.unlocked ? 'rgba(245,158,11,0.16)' : 'var(--tf-surface-muted)'};color:${a.unlocked ? '#f59e0b' : 'var(--tf-text-muted)'};">
+                                    <i class="bi ${TF.esc(a.icon)}"></i>
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="fw-bold small">${TF.esc(a.title)}</span>
+                                        <span class="badge ${a.unlocked ? 'text-bg-success' : 'text-bg-secondary'}">+${a.xpReward} XP</span>
+                                    </div>
+                                    <div class="tf-xs text-secondary mt-1">${TF.esc(a.description)}</div>
+                                    <div class="tf-xs mt-1 ${a.unlocked ? 'text-success fw-medium' : 'text-secondary'}">
+                                        ${a.unlocked ? `<i class="bi bi-unlock-fill me-1"></i>Unlocked ${TF.formatDate(a.unlockedAt)}` : '<i class="bi bi-lock me-1"></i>Locked'}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    }
+
     TF.views = {
         renderDashboard,
+        renderKanban,
+        renderWeeklyPlanner,
         renderCategories,
         renderCalendar,
+        renderTemplates,
         renderNotes,
+        openNoteModal,
+        renderHabits,
+        renderAiAssistant,
+        renderTeams,
+        renderGamification,
         renderAnalytics,
         renderDailyGoals,
         renderPomodoro,

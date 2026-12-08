@@ -17,6 +17,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -152,5 +153,52 @@ class AuthAndSecurityIntegrationTest {
                     "password", "NewSecret456!"
                 ))))
             .andExpect(status().isOk());
+
+        // 9. Reusing single-use reset token fails
+        mockMvc.perform(post("/api/auth/reset-password")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "token", aliceWithToken.getResetToken(),
+                    "newPassword", "AnotherPass789!"
+                ))))
+            .andExpect(status().isBadRequest());
+
+        // 10. Expired reset token is rejected
+        aliceWithToken = userRepository.findByUsernameIgnoreCase("alice_sec").orElseThrow();
+        aliceWithToken.setResetToken("expired-token-123");
+        aliceWithToken.setResetTokenExpiry(LocalDateTime.now().minusMinutes(5));
+        userRepository.save(aliceWithToken);
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "token", "expired-token-123",
+                    "newPassword", "BlockedPass789!"
+                ))))
+            .andExpect(status().isBadRequest());
+
+        // 11. Attachment file upload validation & cross-user isolation
+        MockMultipartFile invalidExe = new MockMultipartFile(
+            "file", "payload.exe", "application/octet-stream", "MZ".getBytes()
+        );
+        mockMvc.perform(multipart("/api/tasks/" + aliceTaskId + "/attachments")
+                .file(invalidExe).session(aliceSession).with(csrf()))
+            .andExpect(status().isBadRequest());
+
+        MockMultipartFile validNote = new MockMultipartFile(
+            "file", "notes.txt", "text/plain", "Private attachment".getBytes()
+        );
+        MvcResult attRes = mockMvc.perform(multipart("/api/tasks/" + aliceTaskId + "/attachments")
+                .file(validNote).session(aliceSession).with(csrf()))
+            .andExpect(status().isCreated())
+            .andReturn();
+        long attId = objectMapper.readTree(attRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(get("/api/attachments/" + attId + "/download").session(bobSession))
+            .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/attachments/" + attId).session(bobSession).with(csrf()))
+            .andExpect(status().isNotFound());
     }
 }

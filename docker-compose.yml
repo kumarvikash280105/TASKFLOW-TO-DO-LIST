@@ -1,0 +1,49 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: taskflow-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: taskflow_db
+      MYSQL_USER: taskflow
+      MYSQL_PASSWORD: taskflow_secret
+      MYSQL_ROOT_PASSWORD: root_secret
+    ports:
+      - "3306:3306"
+    volumes:
+      - taskflow_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_secret"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taskflow-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SERVER_PORT: 8080
+      APP_BASE_URL: http://localhost:8080
+      DB_URL: jdbc:mysql://mysql:3306/taskflow_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USERNAME: taskflow
+      DB_PASSWORD: taskflow_secret
+      TASKFLOW_UPLOAD_DIR: /app/uploads
+      LOG_PATH: /app/logs
+      MAIL_ENABLED: "false"
+      RATE_LIMIT_ENABLED: "true"
+    volumes:
+      - taskflow_uploads:/app/uploads
+      - taskflow_logs:/app/logs
+
+volumes:
+  taskflow_mysql_data:
+  taskflow_uploads:
+  taskflow_logs:

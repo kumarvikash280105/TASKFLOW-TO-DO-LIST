@@ -1,5 +1,6 @@
 package com.taskflow.service.impl;
 
+import com.taskflow.config.CacheConfig;
 import com.taskflow.dto.analytics.*;
 import com.taskflow.entity.Category;
 import com.taskflow.entity.Task;
@@ -19,6 +20,7 @@ import java.time.format.TextStyle;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +49,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId")
     public AnalyticsOverviewResponse getOverview(Long userId) {
         List<Task> tasks = taskRepository.findByUserIdOrderBySortOrderAscDueDateAscCreatedAtDesc(userId);
         List<Category> categories = categoryRepository.findByUserIdOrderByNameAsc(userId);

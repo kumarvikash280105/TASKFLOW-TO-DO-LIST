@@ -36,5 +36,7 @@ public record TaskRequest(
     @Max(value = 365, message = "Recurrence interval must not exceed 365")
     Integer recurrenceInterval,
 
+    LocalDate recurrenceEndDate,
+
     Integer sortOrder
 ) {}

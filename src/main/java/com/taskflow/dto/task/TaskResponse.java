@@ -26,6 +26,7 @@ public record TaskResponse(
     String notes,
     RecurrenceType recurrenceType,
     Integer recurrenceInterval,
+    LocalDate recurrenceEndDate,
     Integer sortOrder,
     LocalDateTime completedAt,
     boolean overdue,

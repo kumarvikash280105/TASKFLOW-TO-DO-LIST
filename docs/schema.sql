@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     notes TEXT,
     recurrence_type VARCHAR(20) NOT NULL DEFAULT 'NONE',
     recurrence_interval INT NOT NULL DEFAULT 1,
+    recurrence_end_date DATE,
     sort_order INT NOT NULL DEFAULT 0,
     completed_at DATETIME(6),
     created_at DATETIME(6) NOT NULL,
@@ -206,8 +207,54 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     in_app_reminders_enabled TINYINT(1) NOT NULL DEFAULT 1,
     motivational_quotes_enabled TINYINT(1) NOT NULL DEFAULT 1,
     default_view VARCHAR(40) NOT NULL DEFAULT 'dashboard',
+    calendar_feed_token VARCHAR(80),
     created_at DATETIME(6) NOT NULL,
     updated_at DATETIME(6) NOT NULL,
     CONSTRAINT uk_user_preferences_user UNIQUE (user_id),
+    CONSTRAINT uk_user_preferences_calendar_token UNIQUE (calendar_feed_token),
     CONSTRAINT fk_user_preferences_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS habits (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    description VARCHAR(300),
+    frequency VARCHAR(20) NOT NULL DEFAULT 'DAILY',
+    target_per_week INT NOT NULL DEFAULT 7,
+    color VARCHAR(20) NOT NULL DEFAULT '#6366f1',
+    icon VARCHAR(50) NOT NULL DEFAULT 'bi-check2-circle',
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    CONSTRAINT fk_habits_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    INDEX idx_habits_user (user_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS habit_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    habit_id BIGINT NOT NULL,
+    log_date DATE NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    CONSTRAINT uk_habit_logs_habit_date UNIQUE (habit_id, log_date),
+    CONSTRAINT fk_habit_logs_habit FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE,
+    INDEX idx_habit_logs_date (habit_id, log_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS task_templates (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    category_id BIGINT,
+    name VARCHAR(120) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    description TEXT,
+    priority VARCHAR(20) NOT NULL DEFAULT 'MEDIUM',
+    recurrence_type VARCHAR(20) NOT NULL DEFAULT 'NONE',
+    recurrence_interval INT NOT NULL DEFAULT 1,
+    default_subtasks TEXT,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    CONSTRAINT fk_task_templates_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_task_templates_category FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL,
+    INDEX idx_task_templates_user (user_id)
 ) ENGINE=InnoDB;

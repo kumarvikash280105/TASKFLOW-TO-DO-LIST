@@ -5,12 +5,16 @@ window.TaskFlow = window.TaskFlow || {};
         page: 0,
         size: 10,
         search: '',
+        title: '',
         status: '',
         priority: '',
         categoryId: '',
         overdueOnly: false,
-        sortBy: 'sortOrder',
-        sortDir: 'asc',
+        duePreset: '', // '' | today | tomorrow | week | nodate | custom
+        dueDate: '',
+        recentDays: '',
+        sortBy: 'createdAt',
+        sortDir: 'desc',
         mode: 'tasks', // tasks | today | upcoming | completed
         currentTasks: [],
         categories: []
@@ -38,16 +42,64 @@ window.TaskFlow = window.TaskFlow || {};
         if (prev) selectEl.value = prev;
     }
 
+    function resetFilterState(mode) {
+        state.search = '';
+        state.title = '';
+        state.categoryId = '';
+        state.priority = '';
+        state.status = mode === 'completed' ? 'COMPLETED' : '';
+        state.overdueOnly = false;
+        state.duePreset = '';
+        state.dueDate = '';
+        state.recentDays = '';
+        state.sortBy = 'createdAt';
+        state.sortDir = 'desc';
+        state.page = 0;
+    }
+
+    function buildFilterParams(includePaging = false) {
+        const params = new URLSearchParams();
+        if (includePaging) {
+            params.set('page', state.page);
+            params.set('size', state.size);
+            params.set('sortBy', state.sortBy);
+            params.set('sortDir', state.sortDir);
+        }
+        if (state.search.trim()) params.set('search', state.search.trim());
+        if (state.title.trim()) params.set('title', state.title.trim());
+        if (state.status) params.set('status', state.status);
+        if (state.priority) params.set('priority', state.priority);
+        if (state.categoryId) params.set('categoryId', state.categoryId);
+        if (state.overdueOnly) params.set('overdueOnly', 'true');
+        if (state.recentDays) params.set('recentDays', state.recentDays);
+
+        const today = new Date();
+        const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (state.duePreset === 'today') {
+            params.set('dueDate', iso(today));
+        } else if (state.duePreset === 'tomorrow') {
+            const tmr = new Date(today);
+            tmr.setDate(today.getDate() + 1);
+            params.set('dueDate', iso(tmr));
+        } else if (state.duePreset === 'week') {
+            const end = new Date(today);
+            end.setDate(today.getDate() + 7);
+            params.set('dueFrom', iso(today));
+            params.set('dueTo', iso(end));
+        } else if (state.duePreset === 'nodate') {
+            params.set('noDueDate', 'true');
+        } else if (state.duePreset === 'custom' && state.dueDate) {
+            params.set('dueDate', state.dueDate);
+        }
+        return params;
+    }
+
     async function renderTasksView(mode = 'tasks', presetFilter = {}) {
         state.mode = mode;
         if (presetFilter.resetFilters) {
-            state.search = '';
-            state.categoryId = '';
-            state.priority = '';
-            state.status = '';
-            state.overdueOnly = false;
-            state.page = 0;
+            resetFilterState(mode);
         }
+        if (presetFilter.search !== undefined) state.search = String(presetFilter.search || '');
         if (presetFilter.categoryId !== undefined) state.categoryId = String(presetFilter.categoryId || '');
         if (presetFilter.status !== undefined) state.status = presetFilter.status;
         if (presetFilter.overdueOnly !== undefined) state.overdueOnly = Boolean(presetFilter.overdueOnly);
@@ -64,7 +116,7 @@ window.TaskFlow = window.TaskFlow || {};
         }
 
         const headerMap = {
-            tasks: { title: 'My Tasks', sub: 'Manage, filter, drag-reorder, and export your personal tasks.' },
+            tasks: { title: 'My Tasks', sub: 'Advanced search, multi-criteria filters, sorting, drag-reorder, and export.' },
             today: { title: "Today's Tasks", sub: 'Tasks scheduled for today.' },
             upcoming: { title: 'Upcoming Tasks', sub: 'Tasks due in the next 14 days.' },
             completed: { title: 'Completed Tasks', sub: 'Review everything you have accomplished.' }
@@ -77,18 +129,31 @@ window.TaskFlow = window.TaskFlow || {};
                     <p class="text-secondary small mb-0">${TF.esc(headerMap.sub)}</p>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-primary btn-sm" id="fromTemplateBtn"><i class="bi bi-file-earmark-plus me-1"></i>From Template</button>
                     <button class="btn btn-outline-secondary btn-sm" id="exportPdfBtn"><i class="bi bi-file-earmark-pdf me-1"></i>Export PDF</button>
                     <button class="btn btn-outline-secondary btn-sm" id="exportExcelBtn"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</button>
                     <button class="btn btn-primary btn-sm fw-semibold" id="addTaskViewBtn"><i class="bi bi-plus-lg me-1"></i>Add Task</button>
                 </div>
             </div>
 
+            <div class="d-flex flex-wrap gap-1 mb-3">
+                <button class="btn btn-sm ${mode === 'tasks' ? 'btn-primary' : 'btn-outline-secondary'} js-task-subtab" data-subview="tasks">All Tasks</button>
+                <button class="btn btn-sm ${mode === 'today' ? 'btn-primary' : 'btn-outline-secondary'} js-task-subtab" data-subview="today"><i class="bi bi-sun me-1"></i>Today's Tasks</button>
+                <button class="btn btn-sm ${mode === 'upcoming' ? 'btn-primary' : 'btn-outline-secondary'} js-task-subtab" data-subview="upcoming"><i class="bi bi-calendar-week me-1"></i>Upcoming</button>
+                <button class="btn btn-sm ${mode === 'completed' ? 'btn-primary' : 'btn-outline-secondary'} js-task-subtab" data-subview="completed"><i class="bi bi-check-circle me-1"></i>Completed</button>
+                <button class="btn btn-sm btn-outline-primary ms-auto js-task-subtab" data-subview="kanban"><i class="bi bi-kanban me-1"></i>Kanban Board</button>
+            </div>
+
             ${isFullList ? `
             <div class="tf-card mb-3">
-                <div class="row g-2 align-items-end">
+                <div class="row g-2 align-items-end mb-2">
                     <div class="col-md-3">
-                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Search</label>
-                        <input type="text" id="filterSearch" class="form-control form-control-sm" placeholder="Search title, notes..." value="${TF.esc(state.search)}">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Task Title</label>
+                        <input type="text" id="filterTitle" class="form-control form-control-sm" placeholder="Filter by title..." value="${TF.esc(state.title)}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Keyword Search</label>
+                        <input type="text" id="filterSearch" class="form-control form-control-sm" placeholder="Title, description, notes..." value="${TF.esc(state.search)}">
                     </div>
                     <div class="col-md-2">
                         <label class="form-label tf-xs fw-semibold text-secondary mb-1">Category</label>
@@ -104,7 +169,7 @@ window.TaskFlow = window.TaskFlow || {};
                         </select>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Status</label>
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Completion Status</label>
                         <select id="filterStatus" class="form-select form-select-sm" ${mode === 'completed' ? 'disabled' : ''}>
                             <option value="">All Statuses</option>
                             <option value="PENDING">Pending</option>
@@ -114,25 +179,58 @@ window.TaskFlow = window.TaskFlow || {};
                             <option value="CANCELLED">Cancelled</option>
                         </select>
                     </div>
-                    <div class="col-md-2">
-                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Sort By</label>
-                        <select id="filterSort" class="form-select form-select-sm">
-                            <option value="sortOrder:asc">Custom Order</option>
-                            <option value="dueDate:asc">Due Date (Earliest)</option>
-                            <option value="dueDate:desc">Due Date (Latest)</option>
-                            <option value="priority:asc">Priority</option>
-                            <option value="createdAt:desc">Newest First</option>
-                            <option value="title:asc">Title (A-Z)</option>
+                </div>
+
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Due Date</label>
+                        <select id="filterDuePreset" class="form-select form-select-sm">
+                            <option value="">Any Due Date</option>
+                            <option value="today">Due Today</option>
+                            <option value="tomorrow">Due Tomorrow</option>
+                            <option value="week">Due Next 7 Days</option>
+                            <option value="nodate">No Due Date</option>
+                            <option value="custom">Specific Date...</option>
                         </select>
                     </div>
-                    <div class="col-md-1 d-grid">
-                        <button class="btn btn-outline-secondary btn-sm" id="resetFiltersBtn" title="Reset filters"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    <div class="col-md-2 ${state.duePreset === 'custom' ? '' : 'd-none'}" id="filterDueDateWrap">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Pick Date</label>
+                        <input type="date" id="filterDueDate" class="form-control form-control-sm" value="${TF.esc(state.dueDate)}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Recently Created</label>
+                        <select id="filterRecentDays" class="form-select form-select-sm">
+                            <option value="">All Time</option>
+                            <option value="1">Last 24 Hours</option>
+                            <option value="3">Last 3 Days</option>
+                            <option value="7">Last 7 Days</option>
+                            <option value="30">Last 30 Days</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label tf-xs fw-semibold text-secondary mb-1">Sort By</label>
+                        <select id="filterSort" class="form-select form-select-sm">
+                            <option value="createdAt:desc">Newest First</option>
+                            <option value="createdAt:asc">Oldest First</option>
+                            <option value="priority:asc">Priority (High → Low)</option>
+                            <option value="dueDate:asc">Due Date (Earliest First)</option>
+                            <option value="dueDate:desc">Due Date (Latest First)</option>
+                            <option value="title:asc">Alphabetical Order (A → Z)</option>
+                            <option value="title:desc">Alphabetical Order (Z → A)</option>
+                            <option value="sortOrder:asc">Custom Drag Order</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-grid">
+                        <button class="btn btn-outline-secondary btn-sm" id="resetFiltersBtn" title="Reset all filters">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+                        </button>
                     </div>
                 </div>
-                <div class="mt-2 d-flex align-items-center justify-content-between">
+
+                <div class="mt-2 pt-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" id="filterOverdue" ${state.overdueOnly ? 'checked' : ''}>
-                        <label class="form-check-label small" for="filterOverdue">Show overdue only</label>
+                        <label class="form-check-label small" for="filterOverdue">Overdue tasks only</label>
                     </div>
                     <span class="tf-xs text-secondary"><i class="bi bi-grip-vertical"></i> Drag rows to reorder tasks</span>
                 </div>
@@ -143,15 +241,34 @@ window.TaskFlow = window.TaskFlow || {};
         `;
 
         document.getElementById('addTaskViewBtn').addEventListener('click', () => openTaskModal(null, mode === 'today' ? new Date().toISOString().slice(0, 10) : null));
+        document.getElementById('fromTemplateBtn').addEventListener('click', () => openPickTemplateModal());
         document.getElementById('exportPdfBtn').addEventListener('click', () => exportTasks('pdf'));
         document.getElementById('exportExcelBtn').addEventListener('click', () => exportTasks('excel'));
+        container.querySelectorAll('.js-task-subtab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const sub = btn.dataset.subview;
+                TF.navigateTo(sub, sub === 'tasks' ? { resetFilters: true } : {});
+            });
+        });
 
         if (isFullList) {
             populateCategoryDropdown(document.getElementById('filterCategory'), true);
             document.getElementById('filterCategory').value = state.categoryId;
             document.getElementById('filterPriority').value = state.priority;
             document.getElementById('filterStatus').value = state.status;
+            document.getElementById('filterDuePreset').value = state.duePreset;
+            document.getElementById('filterRecentDays').value = state.recentDays;
             document.getElementById('filterSort').value = `${state.sortBy}:${state.sortDir}`;
+
+            let titleTimer = null;
+            document.getElementById('filterTitle').addEventListener('input', (e) => {
+                clearTimeout(titleTimer);
+                titleTimer = setTimeout(() => {
+                    state.title = e.target.value;
+                    state.page = 0;
+                    fetchAndDrawTasks();
+                }, 250);
+            });
 
             let searchTimer = null;
             document.getElementById('filterSearch').addEventListener('input', (e) => {
@@ -177,6 +294,23 @@ window.TaskFlow = window.TaskFlow || {};
                 state.page = 0;
                 fetchAndDrawTasks();
             });
+            document.getElementById('filterDuePreset').addEventListener('change', (e) => {
+                state.duePreset = e.target.value;
+                document.getElementById('filterDueDateWrap').classList.toggle('d-none', state.duePreset !== 'custom');
+                if (state.duePreset !== 'custom') state.dueDate = '';
+                state.page = 0;
+                fetchAndDrawTasks();
+            });
+            document.getElementById('filterDueDate').addEventListener('change', (e) => {
+                state.dueDate = e.target.value;
+                state.page = 0;
+                fetchAndDrawTasks();
+            });
+            document.getElementById('filterRecentDays').addEventListener('change', (e) => {
+                state.recentDays = e.target.value;
+                state.page = 0;
+                fetchAndDrawTasks();
+            });
             document.getElementById('filterSort').addEventListener('change', (e) => {
                 const [by, dir] = e.target.value.split(':');
                 state.sortBy = by;
@@ -190,14 +324,7 @@ window.TaskFlow = window.TaskFlow || {};
                 fetchAndDrawTasks();
             });
             document.getElementById('resetFiltersBtn').addEventListener('click', () => {
-                state.search = '';
-                state.categoryId = '';
-                state.priority = '';
-                state.status = mode === 'completed' ? 'COMPLETED' : '';
-                state.overdueOnly = false;
-                state.sortBy = 'sortOrder';
-                state.sortDir = 'asc';
-                state.page = 0;
+                resetFilterState(mode);
                 renderTasksView(mode);
             });
         }
@@ -218,18 +345,7 @@ window.TaskFlow = window.TaskFlow || {};
         } else if (state.mode === 'upcoming') {
             tasks = await TF.api.get('/api/tasks/upcoming?days=14');
         } else {
-            const params = new URLSearchParams({
-                page: state.page,
-                size: state.size,
-                sortBy: state.sortBy,
-                sortDir: state.sortDir
-            });
-            if (state.search.trim()) params.set('search', state.search.trim());
-            if (state.status) params.set('status', state.status);
-            if (state.priority) params.set('priority', state.priority);
-            if (state.categoryId) params.set('categoryId', state.categoryId);
-            if (state.overdueOnly) params.set('overdueOnly', 'true');
-
+            const params = buildFilterParams(true);
             pageData = await TF.api.get(`/api/tasks?${params.toString()}`);
             tasks = pageData.content;
         }
@@ -237,14 +353,13 @@ window.TaskFlow = window.TaskFlow || {};
         state.currentTasks = tasks;
 
         if (!tasks.length) {
-            listEl.innerHTML = `
-                <div class="tf-card tf-empty">
-                    <i class="bi bi-check2-all"></i>
-                    <div class="fw-semibold mb-1">No tasks found</div>
-                    <p class="small mb-3">Create a new task or adjust your filters to see matching items.</p>
-                    <button class="btn btn-primary btn-sm" id="emptyAddTaskBtn"><i class="bi bi-plus-lg me-1"></i>Create Task</button>
-                </div>
-            `;
+            listEl.innerHTML = `<div class="tf-card">${TF.emptyState({
+                title: 'No matching tasks found',
+                subtitle: 'Create a new task or adjust your search & filter criteria.',
+                illustration: 'tasks',
+                actionText: 'Create Task',
+                actionId: 'emptyAddTaskBtn'
+            })}</div>`;
             document.getElementById('emptyAddTaskBtn').addEventListener('click', () => openTaskModal());
             if (pagEl) pagEl.innerHTML = '';
             return;
@@ -356,11 +471,13 @@ window.TaskFlow = window.TaskFlow || {};
             });
 
             row.querySelector('.js-delete-task').addEventListener('click', async () => {
-                const ok = await TF.confirm('Delete Task', 'Are you sure you want to permanently delete this task?');
+                const task = state.currentTasks.find(t => t.id === taskId);
+                const taskTitle = task ? `"${task.title}"` : 'this task';
+                const ok = await TF.confirm('Delete Task', `Are you sure you want to permanently delete ${taskTitle}? This removes its subtasks, attachments, and reminders.`);
                 if (!ok) return;
                 try {
                     await TF.api.del(`/api/tasks/${taskId}`);
-                    TF.toast('Task deleted.', 'info');
+                    TF.toast('Task deleted permanently.', 'info');
                     TF.refreshBadgeCounts();
                     await fetchAndDrawTasks();
                 } catch (err) {
@@ -418,6 +535,7 @@ window.TaskFlow = window.TaskFlow || {};
         document.getElementById('taskReminderAt').value = task && task.reminderAt ? task.reminderAt.slice(0, 16) : '';
         document.getElementById('taskRecurrence').value = task && task.recurrenceType ? task.recurrenceType : 'NONE';
         document.getElementById('taskRecurrenceInterval').value = task && task.recurrenceInterval ? task.recurrenceInterval : 1;
+        document.getElementById('taskRecurrenceEndDate').value = task && task.recurrenceEndDate ? task.recurrenceEndDate : '';
         document.getElementById('taskNotes').value = task && task.notes ? task.notes : '';
 
         bootstrap.Modal.getOrCreateInstance(document.getElementById('taskModal')).show();
@@ -442,8 +560,20 @@ window.TaskFlow = window.TaskFlow || {};
             openTaskModal(task);
         };
 
+        const googleCalUrl = buildGoogleCalendarUrl(task);
+        const hasRec = task.recurrenceType && task.recurrenceType !== 'NONE';
         const body = document.getElementById('taskDetailBody');
         body.innerHTML = `
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    ${hasRec ? `<span class="badge text-bg-info text-dark"><i class="bi bi-arrow-repeat me-1"></i>${task.recurrenceType} (every ${task.recurrenceInterval || 1})${task.recurrenceEndDate ? ` until ${TF.formatDate(task.recurrenceEndDate)}` : ''}</span>` : '<span class="badge text-bg-light text-secondary border">One-time Task</span>'}
+                    ${hasRec ? `<button class="btn btn-sm btn-outline-warning" id="detailSkipNextBtn"><i class="bi bi-skip-forward me-1"></i>Skip Next Occurrence</button>` : ''}
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="${googleCalUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="bi bi-calendar-plus me-1"></i>Add to Google Calendar</a>
+                    <button class="btn btn-sm btn-outline-secondary" id="detailDownloadIcsBtn"><i class="bi bi-download me-1"></i>.ics</button>
+                </div>
+            </div>
             ${task.description ? `<p class="mb-2">${TF.esc(task.description)}</p>` : ''}
             ${task.notes ? `<div class="p-2 rounded bg-body-secondary small mb-3"><strong>Notes:</strong> ${TF.esc(task.notes)}</div>` : ''}
 
@@ -532,7 +662,9 @@ window.TaskFlow = window.TaskFlow || {};
 
         body.querySelectorAll('.js-subtask-del').forEach(btn => {
             btn.addEventListener('click', async () => {
+                if (!(await TF.confirm('Delete Subtask', 'Remove this subtask from the task?'))) return;
                 await TF.api.del(`/api/tasks/${taskId}/subtasks/${btn.dataset.subId}`);
+                TF.toast('Subtask removed.', 'info');
                 await openTaskDetail(taskId);
                 TF.refreshActiveView();
             });
@@ -556,6 +688,7 @@ window.TaskFlow = window.TaskFlow || {};
 
         body.querySelectorAll('.js-att-del').forEach(btn => {
             btn.addEventListener('click', async () => {
+                if (!(await TF.confirm('Delete Attachment', 'Permanently delete this attached file?'))) return;
                 await TF.api.del(`/api/attachments/${btn.dataset.attId}`);
                 TF.toast('Attachment deleted.', 'info');
                 await openTaskDetail(taskId);
@@ -587,14 +720,124 @@ window.TaskFlow = window.TaskFlow || {};
         });
 
         bootstrap.Modal.getOrCreateInstance(document.getElementById('taskDetailModal')).show();
+
+        const skipBtn = document.getElementById('detailSkipNextBtn');
+        if (skipBtn) {
+            skipBtn.addEventListener('click', async () => {
+                try {
+                    const updated = await TF.api.post(`/api/tasks/${taskId}/skip-occurrence`);
+                    TF.toast(`Skipped! Next due date moved to ${TF.formatDate(updated.dueDate)}.`, 'info');
+                    await openTaskDetail(taskId);
+                    TF.refreshBadgeCounts();
+                    TF.refreshActiveView();
+                } catch (err) {
+                    TF.toast(err.message, 'danger');
+                }
+            });
+        }
+
+        const dlIcsBtn = document.getElementById('detailDownloadIcsBtn');
+        if (dlIcsBtn) {
+            dlIcsBtn.addEventListener('click', () => downloadSingleTaskIcs(taskId));
+        }
+    }
+
+    function buildGoogleCalendarUrl(task) {
+        const title = encodeURIComponent(task.title || 'TaskFlow Task');
+        const details = encodeURIComponent([
+            task.description || '',
+            `Priority: ${task.priority}`,
+            task.categoryName ? `Category: ${task.categoryName}` : ''
+        ].filter(Boolean).join('\n'));
+        let dates = '';
+        if (task.dueDate) {
+            const compactDate = task.dueDate.replaceAll('-', '');
+            if (task.dueTime) {
+                const hhmmss = task.dueTime.replaceAll(':', '').slice(0, 6).padEnd(6, '0');
+                const startHr = parseInt(hhmmss.slice(0, 2), 10);
+                const endHr = (startHr + 1) % 24;
+                const endCompactDate = endHr === 0 ? nextIsoDate(task.dueDate).replaceAll('-', '') : compactDate;
+                const endTime = String(endHr).padStart(2, '0') + hhmmss.slice(2);
+                dates = `${compactDate}T${hhmmss}/${endCompactDate}T${endTime}`;
+            } else {
+                const nextCompact = nextIsoDate(task.dueDate).replaceAll('-', '');
+                dates = `${compactDate}/${nextCompact}`;
+            }
+        }
+        return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&details=${details}${dates ? `&dates=${dates}` : ''}`;
+    }
+
+    function nextIsoDate(isoStr) {
+        const d = new Date(isoStr + 'T00:00:00');
+        d.setDate(d.getDate() + 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    async function downloadSingleTaskIcs(taskId) {
+        try {
+            const res = await TF.api.raw(`/api/calendar/tasks/${taskId}.ics`);
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `taskflow-task-${taskId}.ics`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            TF.toast('Task .ics downloaded.');
+        } catch (err) {
+            TF.toast(err.message, 'danger');
+        }
+    }
+
+    async function openPickTemplateModal() {
+        const listEl = document.getElementById('pickTemplateList');
+        const dateEl = document.getElementById('pickTemplateDueDate');
+        if (!dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
+        listEl.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('pickTemplateModal')).show();
+
+        document.getElementById('manageTemplatesFromPickBtn').onclick = () => {
+            bootstrap.Modal.getInstance(document.getElementById('pickTemplateModal')).hide();
+            TF.navigateTo('templates');
+        };
+
+        try {
+            const templates = await TF.api.get('/api/templates');
+            if (!templates.length) {
+                listEl.innerHTML = '<div class="tf-empty py-3"><i class="bi bi-file-earmark-plus"></i><div class="small">No templates yet. Click "Manage Templates" to create one!</div></div>';
+                return;
+            }
+            listEl.innerHTML = templates.map(tpl => `
+                <div class="border rounded p-2 mb-2 d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
+                        <div class="fw-semibold small text-truncate">${TF.esc(tpl.name)}</div>
+                        <div class="tf-xs text-secondary text-truncate">
+                            ${TF.esc(tpl.title)} · ${tpl.priority}${(tpl.defaultSubtasks && tpl.defaultSubtasks.length) ? ` · ${tpl.defaultSubtasks.length} subtasks` : ''}
+                        </div>
+                    </div>
+                    <button class="btn btn-sm btn-primary flex-shrink-0 js-pick-tpl" data-id="${tpl.id}">Create</button>
+                </div>
+            `).join('');
+            listEl.querySelectorAll('.js-pick-tpl').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const dueDate = dateEl.value;
+                    const q = dueDate ? `?dueDate=${encodeURIComponent(dueDate)}` : '';
+                    await TF.api.post(`/api/templates/${btn.dataset.id}/create-task${q}`);
+                    bootstrap.Modal.getInstance(document.getElementById('pickTemplateModal')).hide();
+                    TF.toast('Task created from template!');
+                    TF.refreshBadgeCounts();
+                    TF.refreshActiveView();
+                });
+            });
+        } catch (err) {
+            listEl.innerHTML = `<div class="alert alert-danger small">${TF.esc(err.message)}</div>`;
+        }
     }
 
     async function exportTasks(type) {
-        const params = new URLSearchParams();
-        if (state.search.trim()) params.set('search', state.search.trim());
-        if (state.status) params.set('status', state.status);
-        if (state.priority) params.set('priority', state.priority);
-        if (state.categoryId) params.set('categoryId', state.categoryId);
+        const params = buildFilterParams(false);
         const ext = type === 'pdf' ? 'pdf' : 'xlsx';
         try {
             const res = await TF.api.raw(`/api/tasks/export/${type}?${params.toString()}`);
@@ -633,6 +876,7 @@ window.TaskFlow = window.TaskFlow || {};
                 reminderAt: remVal ? `${remVal}:00` : null,
                 recurrenceType: document.getElementById('taskRecurrence').value,
                 recurrenceInterval: Number(document.getElementById('taskRecurrenceInterval').value || 1),
+                recurrenceEndDate: document.getElementById('taskRecurrenceEndDate').value || null,
                 notes: document.getElementById('taskNotes').value.trim() || null
             };
 

@@ -11,6 +11,7 @@ import com.taskflow.service.ReminderService;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -239,5 +240,131 @@ class TaskFlowModulesIntegrationTest {
         mockMvc.perform(get("/api/stopwatch/summary").session(session))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.totalSessions").value(0));
+
+        // Smart Task Recommendations (overdue, approaching deadlines, overloaded days, top recommendation)
+        LocalDate tomorrow = today.plusDays(1);
+        for (int i = 1; i <= 6; i++) {
+            mockMvc.perform(post("/api/tasks")
+                    .session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(Map.of(
+                        "title", "Tomorrow Task " + i,
+                        "priority", i == 1 ? "HIGH" : "MEDIUM",
+                        "dueDate", tomorrow.toString()
+                    ))))
+                .andExpect(status().isCreated());
+        }
+        mockMvc.perform(get("/api/recommendations").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.dueTomorrowCount").value(6))
+            .andExpect(jsonPath("$.overloadedDays.length()").value(1))
+            .andExpect(jsonPath("$.topRecommendation.title").value("Tomorrow Task 1"))
+            .andExpect(jsonPath("$.summaryMessage").value(org.hamcrest.Matchers.containsString("Tomorrow Task 1")));
+
+        // Advanced search, filters (title, dueDate, recentDays) & priority/alphabetical/oldest sorting
+        mockMvc.perform(post("/api/tasks")
+                .session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "title", "Alpha Low Priority",
+                    "priority", "LOW",
+                    "dueDate", today.plusDays(2).toString()
+                ))))
+            .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/tasks?title=Alpha&recentDays=7&sortBy=priority&sortDir=asc")
+                .session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].title").value("Alpha Low Priority"));
+
+        mockMvc.perform(get("/api/tasks?dueDate=" + tomorrow + "&sortBy=priority&sortDir=asc")
+                .session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(6))
+            .andExpect(jsonPath("$.content[0].priority").value("HIGH"))
+            .andExpect(jsonPath("$.content[1].priority").value("MEDIUM"));
+
+        mockMvc.perform(get("/api/tasks?sortBy=title&sortDir=asc&size=20")
+                .session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].title").value("Alpha Low Priority"));
+
+        // Habit Tracker: starters, toggle check-in, streaks, weekly/monthly progress, heatmap
+        mockMvc.perform(post("/api/habits/starters").session(session).with(csrf()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.length()").value(4));
+
+        MvcResult habitsRes = mockMvc.perform(get("/api/habits").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.heatmap.length()").value(140))
+            .andReturn();
+        long firstHabitId = objectMapper.readTree(habitsRes.getResponse().getContentAsString())
+            .get("habits").get(0).get("id").asLong();
+
+        mockMvc.perform(post("/api/habits/" + firstHabitId + "/toggle")
+                .session(session).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.completedToday").value(true))
+            .andExpect(jsonPath("$.currentStreak").value(1));
+
+        // Task Templates: create template with default subtasks and spawn task
+        MvcResult tplRes = mockMvc.perform(post("/api/templates")
+                .session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "name", "DSA Template",
+                    "title", "Solve 3 Graph Problems",
+                    "priority", "HIGH",
+                    "recurrenceType", "WEEKLY",
+                    "recurrenceInterval", 1,
+                    "defaultSubtasks", List.of("Review BFS", "Review DFS", "Submit solutions")
+                ))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.defaultSubtasks.length()").value(3))
+            .andReturn();
+        long tplId = objectMapper.readTree(tplRes.getResponse().getContentAsString())
+            .get("id").asLong();
+
+        MvcResult tplTaskRes = mockMvc.perform(post("/api/templates/" + tplId + "/create-task?dueDate=" + today)
+                .session(session).with(csrf()))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.title").value("Solve 3 Graph Problems"))
+            .andExpect(jsonPath("$.subtaskTotal").value(3))
+            .andReturn();
+        long tplTaskId = objectMapper.readTree(tplTaskRes.getResponse().getContentAsString())
+            .get("id").asLong();
+
+        // Weekly reschedule & recurring skip-occurrence
+        mockMvc.perform(patch("/api/tasks/" + tplTaskId + "/reschedule?dueDate=" + today.plusDays(3))
+                .session(session).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.dueDate").value(today.plusDays(3).toString()));
+
+        mockMvc.perform(post("/api/tasks/" + tplTaskId + "/skip-occurrence")
+                .session(session).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.dueDate").value(today.plusDays(10).toString()));
+
+        // Calendar .ics export & public token-authenticated feed
+        mockMvc.perform(get("/api/calendar/export.ics").session(session))
+            .andExpect(status().isOk())
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("BEGIN:VCALENDAR")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("SUMMARY:Solve 3 Graph Problems")));
+
+        MvcResult feedInfoRes = mockMvc.perform(get("/api/calendar/feed-info").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.googleSubscribeUrl").value(org.hamcrest.Matchers.containsString("calendar.google.com")))
+            .andReturn();
+        String feedUrl = objectMapper.readTree(feedInfoRes.getResponse().getContentAsString())
+            .get("feedUrl").asText();
+        String feedPath = feedUrl.substring(feedUrl.indexOf("/api/calendar/feed/"));
+        mockMvc.perform(get(feedPath))
+            .andExpect(status().isOk())
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("BEGIN:VEVENT")));
+
+        // Productivity Score & Focus Statistics
+        mockMvc.perform(get("/api/productivity/score").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.score").isNumber())
+            .andExpect(jsonPath("$.grade").isString())
+            .andExpect(jsonPath("$.habitPoints").isNumber());
     }
 }

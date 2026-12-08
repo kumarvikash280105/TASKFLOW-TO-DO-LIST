@@ -1,5 +1,6 @@
 package com.taskflow.service.impl;
 
+import com.taskflow.config.CacheConfig;
 import com.taskflow.dto.category.CategoryRequest;
 import com.taskflow.dto.category.CategoryResponse;
 import com.taskflow.entity.Category;
@@ -16,12 +17,16 @@ import com.taskflow.repository.CategoryRepository;
 import com.taskflow.repository.NoteRepository;
 import com.taskflow.repository.PomodoroSessionRepository;
 import com.taskflow.repository.TaskRepository;
+import com.taskflow.repository.TaskTemplateRepository;
 import com.taskflow.repository.UserRepository;
 import com.taskflow.service.ActivityLogService;
 import com.taskflow.service.CategoryService;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +39,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final NoteRepository noteRepository;
     private final PomodoroSessionRepository pomodoroRepository;
     private final AttachmentRepository attachmentRepository;
+    private final TaskTemplateRepository taskTemplateRepository;
     private final ActivityLogService activityLogService;
 
     public CategoryServiceImpl(
@@ -43,6 +49,7 @@ public class CategoryServiceImpl implements CategoryService {
         NoteRepository noteRepository,
         PomodoroSessionRepository pomodoroRepository,
         AttachmentRepository attachmentRepository,
+        TaskTemplateRepository taskTemplateRepository,
         ActivityLogService activityLogService
     ) {
         this.categoryRepository = categoryRepository;
@@ -51,11 +58,13 @@ public class CategoryServiceImpl implements CategoryService {
         this.noteRepository = noteRepository;
         this.pomodoroRepository = pomodoroRepository;
         this.attachmentRepository = attachmentRepository;
+        this.taskTemplateRepository = taskTemplateRepository;
         this.activityLogService = activityLogService;
     }
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.CACHE_CATEGORIES, key = "#userId")
     public List<CategoryResponse> getAll(Long userId) {
         List<Category> categories = categoryRepository.findByUserIdOrderByNameAsc(userId);
         List<Task> tasks = taskRepository.findByUserIdOrderBySortOrderAscDueDateAscCreatedAtDesc(userId);
@@ -72,6 +81,10 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = CacheConfig.CACHE_CATEGORIES, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId")
+    })
     public CategoryResponse create(Long userId, CategoryRequest request) {
         String name = request.name().trim();
         if (categoryRepository.existsByUserIdAndNameIgnoreCase(userId, name)) {
@@ -94,6 +107,10 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = CacheConfig.CACHE_CATEGORIES, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId")
+    })
     public CategoryResponse update(Long userId, Long categoryId, CategoryRequest request) {
         Category category = categoryRepository.findByIdAndUserId(categoryId, userId)
             .orElseThrow(() -> new ResourceNotFoundException("Category not found."));
@@ -115,6 +132,10 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = CacheConfig.CACHE_CATEGORIES, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId")
+    })
     public void delete(Long userId, Long categoryId, String mode, Long targetCategoryId) {
         Category category = categoryRepository.findByIdAndUserId(categoryId, userId)
             .orElseThrow(() -> new ResourceNotFoundException("Category not found."));
@@ -154,6 +175,7 @@ public class CategoryServiceImpl implements CategoryService {
 
         User user = category.getUser();
         String catName = category.getName();
+        taskTemplateRepository.clearCategory(userId, categoryId);
         categoryRepository.delete(category);
         activityLogService.log(user, null, ActivityAction.DELETED, "CATEGORY", "Deleted category '" + catName + "'");
     }

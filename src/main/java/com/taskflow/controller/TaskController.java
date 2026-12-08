@@ -44,20 +44,26 @@ public class TaskController {
     @GetMapping
     public ResponseEntity<PagedResponse<TaskResponse>> listTasks(
         @RequestParam(required = false) String search,
+        @RequestParam(required = false) String title,
         @RequestParam(required = false) TaskStatus status,
         @RequestParam(required = false) TaskPriority priority,
         @RequestParam(required = false) Long categoryId,
         @RequestParam(required = false) Boolean overdueOnly,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueFrom,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueTo,
+        @RequestParam(required = false) Boolean noDueDate,
+        @RequestParam(required = false) Integer recentDays,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "10") int size,
-        @RequestParam(defaultValue = "sortOrder") String sortBy,
-        @RequestParam(defaultValue = "asc") String sortDir
+        @RequestParam(defaultValue = "createdAt") String sortBy,
+        @RequestParam(defaultValue = "desc") String sortDir
     ) {
         Long userId = SecurityUtils.getCurrentUserId();
         return ResponseEntity.ok(taskService.searchTasks(
-            userId, search, status, priority, categoryId, overdueOnly, dueFrom, dueTo, page, size, sortBy, sortDir
+            userId, search, title, status, priority, categoryId,
+            overdueOnly, dueDate, dueFrom, dueTo, noDueDate, recentDays,
+            page, size, sortBy, sortDir
         ));
     }
 
@@ -83,6 +89,19 @@ public class TaskController {
         @Valid @RequestBody TaskStatusUpdateRequest request
     ) {
         return ResponseEntity.ok(taskService.updateStatus(SecurityUtils.getCurrentUserId(), id, request.status()));
+    }
+
+    @PatchMapping("/{id}/reschedule")
+    public ResponseEntity<TaskResponse> rescheduleTask(
+        @PathVariable Long id,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate
+    ) {
+        return ResponseEntity.ok(taskService.reschedule(SecurityUtils.getCurrentUserId(), id, dueDate));
+    }
+
+    @PostMapping("/{id}/skip-occurrence")
+    public ResponseEntity<TaskResponse> skipOccurrence(@PathVariable Long id) {
+        return ResponseEntity.ok(taskService.skipOccurrence(SecurityUtils.getCurrentUserId(), id));
     }
 
     @DeleteMapping("/{id}")
@@ -118,13 +137,23 @@ public class TaskController {
     @GetMapping("/export/pdf")
     public ResponseEntity<byte[]> exportPdf(
         @RequestParam(required = false) String search,
+        @RequestParam(required = false) String title,
         @RequestParam(required = false) TaskStatus status,
         @RequestParam(required = false) TaskPriority priority,
-        @RequestParam(required = false) Long categoryId
+        @RequestParam(required = false) Long categoryId,
+        @RequestParam(required = false) Boolean overdueOnly,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueFrom,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueTo,
+        @RequestParam(required = false) Boolean noDueDate,
+        @RequestParam(required = false) Integer recentDays
     ) {
         Long userId = SecurityUtils.getCurrentUserId();
         UserProfileResponse profile = userProfileService.getProfile(userId);
-        List<TaskResponse> tasks = taskService.getAllTasksForExport(userId, search, status, priority, categoryId);
+        List<TaskResponse> tasks = taskService.getAllTasksForExport(
+            userId, search, title, status, priority, categoryId,
+            overdueOnly, dueDate, dueFrom, dueTo, noDueDate, recentDays
+        );
         byte[] bytes = exportService.exportTasksToPdf(profile.fullName(), tasks);
 
         return ResponseEntity.ok()
@@ -136,12 +165,22 @@ public class TaskController {
     @GetMapping("/export/excel")
     public ResponseEntity<byte[]> exportExcel(
         @RequestParam(required = false) String search,
+        @RequestParam(required = false) String title,
         @RequestParam(required = false) TaskStatus status,
         @RequestParam(required = false) TaskPriority priority,
-        @RequestParam(required = false) Long categoryId
+        @RequestParam(required = false) Long categoryId,
+        @RequestParam(required = false) Boolean overdueOnly,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueFrom,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueTo,
+        @RequestParam(required = false) Boolean noDueDate,
+        @RequestParam(required = false) Integer recentDays
     ) {
         Long userId = SecurityUtils.getCurrentUserId();
-        List<TaskResponse> tasks = taskService.getAllTasksForExport(userId, search, status, priority, categoryId);
+        List<TaskResponse> tasks = taskService.getAllTasksForExport(
+            userId, search, title, status, priority, categoryId,
+            overdueOnly, dueDate, dueFrom, dueTo, noDueDate, recentDays
+        );
         byte[] bytes = exportService.exportTasksToExcel(tasks);
 
         return ResponseEntity.ok()

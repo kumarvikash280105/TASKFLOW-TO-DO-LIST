@@ -52,31 +52,26 @@ Every registered user receives an isolated, private workspace with seeded catego
 
 ## 3. Database Configuration & Schema
 
-TaskFlow uses **12 relational tables** with foreign keys, unique constraints, cascade cleanup, and query indexes:
+TaskFlow uses **Flyway versioned migrations** ([V1__core_schema.sql](src/main/resources/db/migration/V1__core_schema.sql), [V2__advanced_productivity.sql](src/main/resources/db/migration/V2__advanced_productivity.sql), [V3__ai_teams_gamification.sql](src/main/resources/db/migration/V3__ai_teams_gamification.sql)) with Hibernate `ddl-auto: validate` across production MySQL 8 and test environments:
 
-1. `users` – Account credentials (`BCrypt` password hash), timezone, password reset tokens
-2. `categories` – User-owned task categories with custom color & icon (`UNIQUE(user_id, name)`)
-3. `tasks` – Core tasks, status, priority, start/due dates, due time, recurrence, sort order, notes
-4. `subtasks` – Checklist items linked to a parent task (`ON DELETE CASCADE`)
-5. `reminders` – Scheduled custom/deadline reminders processed by Spring Scheduler
-6. `notifications` – In-app notifications with `dedup_key` uniqueness per user to prevent duplicates
-7. `notes` – Personal notes with pinning, color tint, and optional task link
-8. `attachments` – Metadata for uploaded task files stored safely on disk
-9. `daily_goals` – Per-day completion targets and achievement history (`UNIQUE(user_id, goal_date)`)
-10. `pomodoro_sessions` – Recorded focus & break sessions optionally linked to tasks
-11. `activity_logs` – Audit feed of recent creates, updates, completions, and goal milestones
-12. `user_preferences` – Theme (`LIGHT`/`DARK`), default view, Pomodoro durations, reminder toggles
-
-See [docs/schema.sql](docs/schema.sql) for the full MySQL 8 DDL. Hibernate `ddl-auto: update` is enabled by default in `application.yml` and `createDatabaseIfNotExist=true` is configured in the default JDBC URL.
+1. Core tables: `users`, `categories`, `tasks`, `subtasks`, `reminders`, `notifications`, `notes`, `attachments`, `daily_goals`, `pomodoro_sessions`, `activity_logs`, `user_preferences`
+2. Productivity modules: `habits`, `habit_logs`, `task_templates`, plus task recurrence bounds & calendar feed tokens
+3. Collaboration & AI modules: `study_plans`, `study_plan_items`, `teams`, `team_members`, `team_tasks`, `team_comments`, `team_files`, `user_gamification`, `user_achievements`
 
 ---
 
 ## 4. Setup & Running Locally
 
-### Prerequisites
+### Option A: Docker Compose (Recommended One-Command Setup)
+```bash
+docker compose up --build
+```
+Starts MySQL 8 + TaskFlow on **http://localhost:8080** with automatic Flyway migrations.
+
+### Option B: Prerequisites & Manual Run
 - **Java 21 JDK**
 - **Apache Maven 3.9+**
-- **MySQL 8.0+**
+- **MySQL 8.0+** (or run with `-Dspring-boot.run.profiles=local` for embedded file-backed H2)
 
 ### Step 1: Configure Environment Variables
 Copy `.env.example` to `.env` (or export variables in your shell):
@@ -90,7 +85,7 @@ MAIL_ENABLED=false
 ```
 
 ### Step 2: Run Tests
-Integration tests run automatically against an isolated H2 MySQL-mode database:
+Unit, `@DataJpaTest` repository slice, file-upload validation, Bucket4j rate-limit, and full security integration tests run automatically against Flyway-migrated H2:
 
 ```bash
 mvn test
@@ -109,7 +104,7 @@ mvn spring-boot:run
 > mvn spring-boot:run -Dspring-boot.run.profiles=local
 > ```
 
-Open **http://localhost:8080** in your browser, register a new account, and start using TaskFlow.
+Open **http://localhost:8080** in your browser (or **http://localhost:8080/swagger-ui/index.html** for interactive Swagger API Docs).
 
 ---
 

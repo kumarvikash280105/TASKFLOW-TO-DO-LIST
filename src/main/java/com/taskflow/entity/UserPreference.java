@@ -48,6 +48,9 @@ public class UserPreference extends BaseEntity {
     @Column(name = "default_view", nullable = false, length = 40)
     private String defaultView = "dashboard";
 
+    @Column(name = "calendar_feed_token", unique = true, length = 80)
+    private String calendarFeedToken;
+
     public Long getId() {
         return id;
     }
@@ -134,5 +137,13 @@ public class UserPreference extends BaseEntity {
 
     public void setDefaultView(String defaultView) {
         this.defaultView = defaultView;
+    }
+
+    public String getCalendarFeedToken() {
+        return calendarFeedToken;
+    }
+
+    public void setCalendarFeedToken(String calendarFeedToken) {
+        this.calendarFeedToken = calendarFeedToken;
     }
 }

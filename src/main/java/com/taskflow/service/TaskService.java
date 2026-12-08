@@ -14,12 +14,16 @@ public interface TaskService {
     PagedResponse<TaskResponse> searchTasks(
         Long userId,
         String search,
+        String title,
         TaskStatus status,
         TaskPriority priority,
         Long categoryId,
         Boolean overdueOnly,
+        LocalDate dueDate,
         LocalDate dueFrom,
         LocalDate dueTo,
+        Boolean noDueDate,
+        Integer recentDays,
         int page,
         int size,
         String sortBy,
@@ -29,9 +33,16 @@ public interface TaskService {
     List<TaskResponse> getAllTasksForExport(
         Long userId,
         String search,
+        String title,
         TaskStatus status,
         TaskPriority priority,
-        Long categoryId
+        Long categoryId,
+        Boolean overdueOnly,
+        LocalDate dueDate,
+        LocalDate dueFrom,
+        LocalDate dueTo,
+        Boolean noDueDate,
+        Integer recentDays
     );
 
     TaskResponse getById(Long userId, Long taskId);
@@ -41,6 +52,10 @@ public interface TaskService {
     TaskResponse update(Long userId, Long taskId, TaskRequest request);
 
     TaskResponse updateStatus(Long userId, Long taskId, TaskStatus status);
+
+    TaskResponse reschedule(Long userId, Long taskId, LocalDate newDueDate);
+
+    TaskResponse skipOccurrence(Long userId, Long taskId);
 
     void delete(Long userId, Long taskId);
 

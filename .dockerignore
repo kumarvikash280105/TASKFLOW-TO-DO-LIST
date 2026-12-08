@@ -1,0 +1,7 @@
+target/
+data/
+logs/
+uploads/
+.git/
+*.mv.db
+*.trace.db

@@ -17,13 +17,18 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
     show-sql: false
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
         format_sql: true
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 2
+    locations: classpath:db/migration
   servlet:
     multipart:
       enabled: true
@@ -51,6 +56,13 @@ taskflow:
     from: ${MAIL_FROM:noreply@taskflow.app}
   scheduler:
     reminder-fixed-delay-ms: 60000
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    api-requests-per-minute: ${RATE_LIMIT_API_RPM:180}
+    auth-requests-per-minute: ${RATE_LIMIT_AUTH_RPM:25}
+  ai:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_MODEL:gemini-1.5-flash}
 
 logging:
   level:

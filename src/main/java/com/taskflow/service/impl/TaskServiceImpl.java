@@ -1,5 +1,6 @@
 package com.taskflow.service.impl;
 
+import com.taskflow.config.CacheConfig;
 import com.taskflow.dto.common.PagedResponse;
 import com.taskflow.dto.task.TaskReorderRequest;
 import com.taskflow.dto.task.TaskRequest;
@@ -19,6 +20,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -74,26 +77,40 @@ public class TaskServiceImpl implements TaskService {
     public PagedResponse<TaskResponse> searchTasks(
         Long userId,
         String search,
+        String title,
         TaskStatus status,
         TaskPriority priority,
         Long categoryId,
         Boolean overdueOnly,
+        LocalDate dueDate,
         LocalDate dueFrom,
         LocalDate dueTo,
+        Boolean noDueDate,
+        Integer recentDays,
         int page,
         int size,
         String sortBy,
         String sortDir
     ) {
         String safeSort = (sortBy != null && ALLOWED_SORT_FIELDS.contains(sortBy)) ? sortBy : "sortOrder";
-        Sort.Direction direction = "desc".equalsIgnoreCase(sortDir) ? Sort.Direction.DESC : Sort.Direction.ASC;
-        Pageable pageable = PageRequest.of(
-            Math.max(0, page),
-            Math.min(100, Math.max(1, size)),
-            Sort.by(direction, safeSort).and(Sort.by(Sort.Direction.DESC, "createdAt"))
-        );
+        boolean isDesc = "desc".equalsIgnoreCase(sortDir);
+        boolean customCriteriaSort = Set.of("priority", "dueDate", "title").contains(safeSort);
 
-        Specification<Task> spec = buildSpec(userId, search, status, priority, categoryId, overdueOnly, dueFrom, dueTo);
+        Pageable pageable = customCriteriaSort
+            ? PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)))
+            : PageRequest.of(
+                Math.max(0, page),
+                Math.min(100, Math.max(1, size)),
+                Sort.by(isDesc ? Sort.Direction.DESC : Sort.Direction.ASC, safeSort)
+                    .and(Sort.by(Sort.Direction.DESC, "createdAt"))
+            );
+
+        Specification<Task> spec = buildSpec(
+            userId, search, title, status, priority, categoryId,
+            overdueOnly, dueDate, dueFrom, dueTo, noDueDate, recentDays,
+            customCriteriaSort ? safeSort : null,
+            isDesc
+        );
         Page<Task> result = taskRepository.findAll(spec, pageable);
         List<TaskResponse> items = result.getContent().stream().map(this::toTaskResponse).toList();
         return new PagedResponse<>(
@@ -111,11 +128,22 @@ public class TaskServiceImpl implements TaskService {
     public List<TaskResponse> getAllTasksForExport(
         Long userId,
         String search,
+        String title,
         TaskStatus status,
         TaskPriority priority,
-        Long categoryId
+        Long categoryId,
+        Boolean overdueOnly,
+        LocalDate dueDate,
+        LocalDate dueFrom,
+        LocalDate dueTo,
+        Boolean noDueDate,
+        Integer recentDays
     ) {
-        Specification<Task> spec = buildSpec(userId, search, status, priority, categoryId, false, null, null);
+        Specification<Task> spec = buildSpec(
+            userId, search, title, status, priority, categoryId,
+            overdueOnly, dueDate, dueFrom, dueTo, noDueDate, recentDays,
+            null, false
+        );
         return taskRepository.findAll(spec, Sort.by(Sort.Direction.ASC, "dueDate", "sortOrder")).stream()
             .map(this::toTaskResponse)
             .toList();
@@ -130,6 +158,11 @@ public class TaskServiceImpl implements TaskService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_SCORE, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_CATEGORIES, key = "#userId")
+    })
     public TaskResponse create(Long userId, TaskRequest request) {
         validateDates(request.startDate(), request.dueDate());
         User user = userRepository.findById(userId)
@@ -155,6 +188,11 @@ public class TaskServiceImpl implements TaskService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_SCORE, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_CATEGORIES, key = "#userId")
+    })
     public TaskResponse update(Long userId, Long taskId, TaskRequest request) {
         validateDates(request.startDate(), request.dueDate());
         Task task = getTaskOwnedOrThrow(userId, taskId);
@@ -181,6 +219,11 @@ public class TaskServiceImpl implements TaskService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_SCORE, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_CATEGORIES, key = "#userId")
+    })
     public TaskResponse updateStatus(Long userId, Long taskId, TaskStatus newStatus) {
         Task task = getTaskOwnedOrThrow(userId, taskId);
         TaskStatus previousStatus = task.getStatus();
@@ -206,6 +249,62 @@ public class TaskServiceImpl implements TaskService {
 
     @Override
     @Transactional
+    public TaskResponse reschedule(Long userId, Long taskId, LocalDate newDueDate) {
+        Task task = getTaskOwnedOrThrow(userId, taskId);
+        if (task.getStartDate() != null && newDueDate != null && newDueDate.isBefore(task.getStartDate())) {
+            task.setStartDate(newDueDate);
+        }
+        task.setDueDate(newDueDate);
+        Task saved = taskRepository.save(task);
+        activityLogService.log(
+            task.getUser(),
+            saved.getId(),
+            ActivityAction.UPDATED,
+            "TASK",
+            "Rescheduled '" + saved.getTitle() + "' to " + (newDueDate != null ? newDueDate : "Unscheduled")
+        );
+        return toTaskResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public TaskResponse skipOccurrence(Long userId, Long taskId) {
+        Task task = getTaskOwnedOrThrow(userId, taskId);
+        if (task.getRecurrenceType() == null || task.getRecurrenceType() == RecurrenceType.NONE) {
+            throw new BadRequestException("Only recurring tasks can skip an occurrence.");
+        }
+        int interval = Math.max(1, task.getRecurrenceInterval() != null ? task.getRecurrenceInterval() : 1);
+        LocalDate baseDue = task.getDueDate() != null ? task.getDueDate() : LocalDate.now();
+        LocalDate nextDue = advanceDate(baseDue, task.getRecurrenceType(), interval);
+        if (task.getRecurrenceEndDate() != null && nextDue.isAfter(task.getRecurrenceEndDate())) {
+            throw new BadRequestException("Next occurrence exceeds the recurrence end date (" + task.getRecurrenceEndDate() + ").");
+        }
+        task.setDueDate(nextDue);
+        if (task.getStartDate() != null) {
+            task.setStartDate(advanceDate(task.getStartDate(), task.getRecurrenceType(), interval));
+        }
+        if (task.getReminderAt() != null) {
+            task.setReminderAt(advanceDateTime(task.getReminderAt(), task.getRecurrenceType(), interval));
+        }
+        Task saved = taskRepository.save(task);
+        syncCustomReminder(saved, saved.getUser());
+        activityLogService.log(
+            saved.getUser(),
+            saved.getId(),
+            ActivityAction.UPDATED,
+            "TASK",
+            "Skipped occurrence for '" + saved.getTitle() + "' (next due " + nextDue + ")"
+        );
+        return toTaskResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_SCORE, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_CATEGORIES, key = "#userId")
+    })
     public void delete(Long userId, Long taskId) {
         Task task = getTaskOwnedOrThrow(userId, taskId);
         User user = task.getUser();
@@ -267,12 +366,18 @@ public class TaskServiceImpl implements TaskService {
     private Specification<Task> buildSpec(
         Long userId,
         String search,
+        String title,
         TaskStatus status,
         TaskPriority priority,
         Long categoryId,
         Boolean overdueOnly,
+        LocalDate dueDate,
         LocalDate dueFrom,
-        LocalDate dueTo
+        LocalDate dueTo,
+        Boolean noDueDate,
+        Integer recentDays,
+        String customSortBy,
+        boolean isDesc
     ) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -285,6 +390,10 @@ public class TaskServiceImpl implements TaskService {
                     cb.like(cb.lower(cb.coalesce(root.get("description"), "")), pattern),
                     cb.like(cb.lower(cb.coalesce(root.get("notes"), "")), pattern)
                 ));
+            }
+            if (title != null && !title.isBlank()) {
+                String titlePattern = "%" + title.trim().toLowerCase() + "%";
+                predicates.add(cb.like(cb.lower(root.get("title")), titlePattern));
             }
             if (status != null) {
                 predicates.add(cb.equal(root.get("status"), status));
@@ -299,12 +408,59 @@ public class TaskServiceImpl implements TaskService {
                 predicates.add(cb.lessThan(root.get("dueDate"), LocalDate.now()));
                 predicates.add(root.get("status").in(TaskStatus.PENDING, TaskStatus.IN_PROGRESS, TaskStatus.ON_HOLD));
             }
-            if (dueFrom != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("dueDate"), dueFrom));
+            if (Boolean.TRUE.equals(noDueDate)) {
+                predicates.add(cb.isNull(root.get("dueDate")));
+            } else {
+                if (dueDate != null) {
+                    predicates.add(cb.equal(root.get("dueDate"), dueDate));
+                }
+                if (dueFrom != null) {
+                    predicates.add(cb.greaterThanOrEqualTo(root.get("dueDate"), dueFrom));
+                }
+                if (dueTo != null) {
+                    predicates.add(cb.lessThanOrEqualTo(root.get("dueDate"), dueTo));
+                }
             }
-            if (dueTo != null) {
-                predicates.add(cb.lessThanOrEqualTo(root.get("dueDate"), dueTo));
+            if (recentDays != null && recentDays > 0) {
+                LocalDateTime since = LocalDateTime.now().minusDays(recentDays);
+                predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), since));
             }
+
+            if (customSortBy != null && query != null
+                    && query.getResultType() != Long.class && query.getResultType() != long.class) {
+                switch (customSortBy) {
+                    case "priority" -> {
+                        var prioExpr = cb.<Integer>selectCase()
+                            .when(cb.equal(root.get("priority"), TaskPriority.HIGH), 1)
+                            .when(cb.equal(root.get("priority"), TaskPriority.MEDIUM), 2)
+                            .otherwise(3);
+                        query.orderBy(
+                            isDesc ? cb.desc(prioExpr) : cb.asc(prioExpr),
+                            cb.desc(root.get("createdAt"))
+                        );
+                    }
+                    case "dueDate" -> {
+                        var nullLastExpr = cb.<Integer>selectCase()
+                            .when(cb.isNull(root.get("dueDate")), 1)
+                            .otherwise(0);
+                        query.orderBy(
+                            cb.asc(nullLastExpr),
+                            isDesc ? cb.desc(root.get("dueDate")) : cb.asc(root.get("dueDate")),
+                            cb.desc(root.get("createdAt"))
+                        );
+                    }
+                    case "title" -> {
+                        var lowerTitle = cb.lower(root.get("title"));
+                        query.orderBy(
+                            isDesc ? cb.desc(lowerTitle) : cb.asc(lowerTitle),
+                            cb.desc(root.get("createdAt"))
+                        );
+                    }
+                    default -> {
+                    }
+                }
+            }
+
             return cb.and(predicates.toArray(new Predicate[0]));
         };
     }
@@ -321,6 +477,7 @@ public class TaskServiceImpl implements TaskService {
         task.setNotes(request.notes() != null ? request.notes().trim() : null);
         task.setRecurrenceType(request.recurrenceType() != null ? request.recurrenceType() : RecurrenceType.NONE);
         task.setRecurrenceInterval(request.recurrenceInterval() != null ? request.recurrenceInterval() : 1);
+        task.setRecurrenceEndDate(request.recurrenceEndDate());
         if (request.sortOrder() != null) {
             task.setSortOrder(request.sortOrder());
         }
@@ -350,6 +507,9 @@ public class TaskServiceImpl implements TaskService {
         int interval = Math.max(1, completedTask.getRecurrenceInterval() != null ? completedTask.getRecurrenceInterval() : 1);
         LocalDate baseDue = completedTask.getDueDate() != null ? completedTask.getDueDate() : LocalDate.now();
         LocalDate nextDue = advanceDate(baseDue, completedTask.getRecurrenceType(), interval);
+        if (completedTask.getRecurrenceEndDate() != null && nextDue.isAfter(completedTask.getRecurrenceEndDate())) {
+            return;
+        }
         LocalDate nextStart = completedTask.getStartDate() != null
             ? advanceDate(completedTask.getStartDate(), completedTask.getRecurrenceType(), interval)
             : null;
@@ -371,6 +531,7 @@ public class TaskServiceImpl implements TaskService {
         next.setNotes(completedTask.getNotes());
         next.setRecurrenceType(completedTask.getRecurrenceType());
         next.setRecurrenceInterval(interval);
+        next.setRecurrenceEndDate(completedTask.getRecurrenceEndDate());
         next.setSortOrder(completedTask.getSortOrder());
 
         Task savedNext = taskRepository.save(next);

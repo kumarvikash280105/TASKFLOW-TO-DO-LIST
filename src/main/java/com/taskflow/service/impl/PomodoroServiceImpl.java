@@ -1,5 +1,6 @@
 package com.taskflow.service.impl;
 
+import com.taskflow.config.CacheConfig;
 import com.taskflow.dto.pomodoro.PomodoroSessionRequest;
 import com.taskflow.dto.pomodoro.PomodoroSessionResponse;
 import com.taskflow.dto.pomodoro.PomodoroSummaryResponse;
@@ -17,6 +18,8 @@ import com.taskflow.service.PomodoroService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,6 +98,10 @@ public class PomodoroServiceImpl implements PomodoroService {
 
     @Override
     @Transactional
+    @Caching(evict = {
+        @CacheEvict(cacheNames = CacheConfig.CACHE_ANALYTICS, key = "#userId"),
+        @CacheEvict(cacheNames = CacheConfig.CACHE_SCORE, key = "#userId")
+    })
     public PomodoroSessionResponse recordSession(Long userId, PomodoroSessionRequest request) {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("User not found."));

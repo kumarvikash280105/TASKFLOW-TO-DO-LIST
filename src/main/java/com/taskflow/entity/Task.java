@@ -70,6 +70,9 @@ public class Task extends BaseEntity {
     @Column(name = "recurrence_interval", nullable = false)
     private Integer recurrenceInterval = 1;
 
+    @Column(name = "recurrence_end_date")
+    private LocalDate recurrenceEndDate;
+
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder = 0;
 
@@ -196,6 +199,14 @@ public class Task extends BaseEntity {
 
     public void setRecurrenceInterval(Integer recurrenceInterval) {
         this.recurrenceInterval = recurrenceInterval;
+    }
+
+    public LocalDate getRecurrenceEndDate() {
+        return recurrenceEndDate;
+    }
+
+    public void setRecurrenceEndDate(LocalDate recurrenceEndDate) {
+        this.recurrenceEndDate = recurrenceEndDate;
     }
 
     public Integer getSortOrder() {

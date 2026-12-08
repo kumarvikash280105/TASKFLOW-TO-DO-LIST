@@ -6,11 +6,15 @@ spring:
     driver-class-name: org.h2.Driver
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
     open-in-view: false
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    locations: classpath:db/migration
 
 taskflow:
   base-url: http://localhost:8080
@@ -22,3 +26,7 @@ taskflow:
     from: test@taskflow.app
   scheduler:
     reminder-fixed-delay-ms: 3600000
+  rate-limit:
+    enabled: true
+    api-requests-per-minute: 600
+    auth-requests-per-minute: 100

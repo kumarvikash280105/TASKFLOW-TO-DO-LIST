@@ -67,17 +67,25 @@ public class DailyGoalServiceImpl implements DailyGoalService {
     public DailyGoalResponse upsertGoal(Long userId, DailyGoalRequest request) {
         LocalDate date = request.goalDate() != null ? request.goalDate() : LocalDate.now();
         DailyGoal goal = getOrCreateForDate(userId, date);
-        goal.setTargetCount(request.targetCount());
+        boolean wasAchieved = goal.isAchieved();
         int completedForDate = countCompletedOnDate(userId, date);
+        boolean nowAchieved = completedForDate >= request.targetCount();
+
+        goal.setTargetCount(request.targetCount());
         goal.setCompletedCount(completedForDate);
-        goal.setAchieved(completedForDate >= request.targetCount());
+        goal.setAchieved(nowAchieved);
         DailyGoal saved = dailyGoalRepository.save(goal);
+
+        if (date.equals(LocalDate.now()) && !wasAchieved && nowAchieved) {
+            recordGoalAchievement(saved, completedForDate, date);
+        }
         return TaskFlowMapper.toDailyGoalResponse(saved);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public List<DailyGoalResponse> getGoalHistory(Long userId) {
+        syncTodayGoalProgress(userId);
         return dailyGoalRepository.findTop30ByUserIdOrderByGoalDateDesc(userId).stream()
             .map(TaskFlowMapper::toDailyGoalResponse)
             .toList();
@@ -97,24 +105,28 @@ public class DailyGoalServiceImpl implements DailyGoalService {
         dailyGoalRepository.save(goal);
 
         if (!wasAchieved && nowAchieved) {
-            User user = goal.getUser();
-            activityLogService.log(
-                user,
-                null,
-                ActivityAction.GOAL_ACHIEVED,
-                "DAILY_GOAL",
-                "Achieved daily goal of " + goal.getTargetCount() + " completed tasks!"
-            );
-            String dedupKey = "goal-achieved-" + today;
-            if (!notificationRepository.existsByUserIdAndDedupKey(userId, dedupKey)) {
-                Notification notification = new Notification();
-                notification.setUser(user);
-                notification.setTitle("Daily Goal Achieved!");
-                notification.setMessage("Great work! You completed " + completedToday + " tasks today and hit your goal.");
-                notification.setType(NotificationType.GOAL);
-                notification.setDedupKey(dedupKey);
-                notificationRepository.save(notification);
-            }
+            recordGoalAchievement(goal, completedToday, today);
+        }
+    }
+
+    private void recordGoalAchievement(DailyGoal goal, int completedToday, LocalDate date) {
+        User user = goal.getUser();
+        activityLogService.log(
+            user,
+            null,
+            ActivityAction.GOAL_ACHIEVED,
+            "DAILY_GOAL",
+            "Achieved daily goal of " + goal.getTargetCount() + " completed tasks!"
+        );
+        String dedupKey = "goal-achieved-" + date;
+        if (!notificationRepository.existsByUserIdAndDedupKey(user.getId(), dedupKey)) {
+            Notification notification = new Notification();
+            notification.setUser(user);
+            notification.setTitle("Daily Goal Achieved!");
+            notification.setMessage("Great work! You completed " + completedToday + " tasks today and hit your goal.");
+            notification.setType(NotificationType.GOAL);
+            notification.setDedupKey(dedupKey);
+            notificationRepository.save(notification);
         }
     }
 

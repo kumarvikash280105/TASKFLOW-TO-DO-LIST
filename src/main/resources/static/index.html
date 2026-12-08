@@ -132,27 +132,28 @@
 
         <nav class="tf-sidebar-nav" aria-label="Primary Navigation">
             <div class="tf-nav-group">
-                <div class="tf-nav-label">MAIN</div>
+                <div class="tf-nav-label">WORKSPACE</div>
                 <button class="tf-nav-item active" data-nav="dashboard"><i class="bi bi-grid-1x2"></i><span>Dashboard</span></button>
                 <button class="tf-nav-item" data-nav="tasks"><i class="bi bi-list-task"></i><span>My Tasks</span></button>
-                <button class="tf-nav-item" data-nav="today"><i class="bi bi-sun"></i><span>Today's Tasks</span></button>
-                <button class="tf-nav-item" data-nav="upcoming"><i class="bi bi-calendar-week"></i><span>Upcoming Tasks</span></button>
-                <button class="tf-nav-item" data-nav="completed"><i class="bi bi-check-circle"></i><span>Completed Tasks</span></button>
+                <button class="tf-nav-item" data-nav="kanban"><i class="bi bi-kanban"></i><span>Kanban Board</span></button>
+                <button class="tf-nav-item" data-nav="calendar"><i class="bi bi-calendar3"></i><span>Calendar</span></button>
+            </div>
+
+            <div class="tf-nav-group">
+                <div class="tf-nav-label">PRODUCTIVITY</div>
+                <button class="tf-nav-item" data-nav="goals"><i class="bi bi-bullseye"></i><span>Daily Goals</span></button>
+                <button class="tf-nav-item" data-nav="habits"><i class="bi bi-grid-3x3-gap"></i><span>Habit Tracker</span></button>
+                <button class="tf-nav-item" data-nav="pomodoro"><i class="bi bi-stopwatch"></i><span>Pomodoro</span></button>
+                <button class="tf-nav-item" data-nav="ai-assistant"><i class="bi bi-stars"></i><span>AI Study Planner</span></button>
+                <button class="tf-nav-item" data-nav="analytics"><i class="bi bi-bar-chart-line"></i><span>Analytics</span></button>
             </div>
 
             <div class="tf-nav-group">
                 <div class="tf-nav-label">ORGANIZATION</div>
                 <button class="tf-nav-item" data-nav="categories"><i class="bi bi-tags"></i><span>Categories</span></button>
-                <button class="tf-nav-item" data-nav="calendar"><i class="bi bi-calendar3"></i><span>Calendar</span></button>
-                <button class="tf-nav-item" data-nav="notes"><i class="bi bi-journal-text"></i><span>Personal Notes</span></button>
-            </div>
-
-            <div class="tf-nav-group">
-                <div class="tf-nav-label">PRODUCTIVITY</div>
-                <button class="tf-nav-item" data-nav="analytics"><i class="bi bi-bar-chart-line"></i><span>Analytics</span></button>
-                <button class="tf-nav-item" data-nav="goals"><i class="bi bi-bullseye"></i><span>Daily Goals</span></button>
-                <button class="tf-nav-item" data-nav="pomodoro"><i class="bi bi-stopwatch"></i><span>Pomodoro Timer</span></button>
-                <button class="tf-nav-item" data-nav="stopwatch"><i class="bi bi-alarm"></i><span>Stopwatch</span></button>
+                <button class="tf-nav-item" data-nav="notes"><i class="bi bi-journal-text"></i><span>Notes</span></button>
+                <button class="tf-nav-item" data-nav="templates"><i class="bi bi-file-earmark-plus"></i><span>Task Templates</span></button>
+                <button class="tf-nav-item" data-nav="teams"><i class="bi bi-people"></i><span>Team Workspace</span></button>
             </div>
 
             <div class="tf-nav-group">
@@ -161,7 +162,7 @@
                     <i class="bi bi-bell"></i><span>Notifications</span>
                     <span id="sidebarNotifBadge" class="badge rounded-pill bg-danger ms-auto d-none">0</span>
                 </button>
-                <button class="tf-nav-item" data-nav="profile"><i class="bi bi-person-circle"></i><span>My Profile</span></button>
+                <button class="tf-nav-item" data-nav="profile"><i class="bi bi-person-circle"></i><span>Profile</span></button>
                 <button class="tf-nav-item" data-nav="settings"><i class="bi bi-sliders"></i><span>Settings</span></button>
             </div>
         </nav>
@@ -189,15 +190,32 @@
     <div class="tf-main">
         <!-- Topbar -->
         <header class="tf-topbar">
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
                 <button type="button" id="sidebarToggleBtn" class="tf-icon-btn" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
                     <i class="bi bi-layout-sidebar"></i>
                 </button>
                 <h1 id="pageTitle" class="h5 fw-bold mb-0">Dashboard</h1>
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <button type="button" id="quickAddTaskBtn" class="btn btn-primary btn-sm fw-semibold">
-                    <i class="bi bi-plus-lg me-1"></i>New Task
+
+            <!-- Global Search Bar -->
+            <div class="tf-global-search-wrap" id="globalSearchWrap">
+                <div class="tf-global-search-box">
+                    <i class="bi bi-search tf-global-search-icon"></i>
+                    <input type="search" id="globalSearchInput" class="form-control form-control-sm tf-global-search-input" placeholder="Search tasks, notes, categories, habits..." autocomplete="off" aria-label="Global search">
+                    <kbd class="tf-kbd-hint d-none d-md-inline">Ctrl+K</kbd>
+                </div>
+                <div id="globalSearchResults" class="tf-global-search-results d-none"></div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" id="topbarXpBtn" class="btn btn-outline-warning btn-sm fw-semibold d-none d-md-inline-flex align-items-center" title="Rewards, XP & Challenges">
+                    <i class="bi bi-trophy-fill me-1"></i><span id="topbarXpLabel">Lv 1</span>
+                </button>
+                <button type="button" id="quickAddTaskBtn" class="btn btn-primary btn-sm fw-semibold" title="New Task (N)">
+                    <i class="bi bi-plus-lg me-1"></i><span class="d-none d-sm-inline">New Task</span>
+                </button>
+                <button type="button" id="shortcutsHelpBtn" class="btn btn-outline-secondary btn-sm d-none d-md-inline-flex align-items-center" title="Keyboard shortcuts (?)">
+                    <i class="bi bi-keyboard"></i>
                 </button>
                 <button type="button" id="themeToggleBtn" class="btn btn-outline-secondary btn-sm" title="Toggle Light/Dark Mode">
                     <i class="bi bi-moon-stars" id="themeToggleIcon"></i>
@@ -206,6 +224,27 @@
                     <i class="bi bi-bell"></i>
                     <span id="topbarNotifDot" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">0</span>
                 </button>
+
+                <!-- User Profile Dropdown -->
+                <div class="dropdown">
+                    <button type="button" id="userDropdownBtn" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2 tf-user-dd-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                        <span class="tf-avatar-sm" id="topbarAvatar">U</span>
+                        <span class="d-none d-lg-inline small fw-semibold text-truncate" id="topbarUserName" style="max-width:110px;">User</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm tf-user-dd-menu">
+                        <li class="px-3 py-2 border-bottom">
+                            <div class="fw-semibold small text-truncate" id="ddFullName">User</div>
+                            <div class="tf-xs text-secondary text-truncate" id="ddEmail">user@example.com</div>
+                        </li>
+                        <li><button class="dropdown-item small py-2" type="button" data-dd-nav="profile"><i class="bi bi-person-circle me-2"></i>My Profile</button></li>
+                        <li><button class="dropdown-item small py-2" type="button" data-dd-nav="gamification"><i class="bi bi-trophy me-2 text-warning"></i>Rewards &amp; XP Badges</button></li>
+                        <li><button class="dropdown-item small py-2" type="button" data-dd-nav="settings"><i class="bi bi-sliders me-2"></i>Preferences &amp; Settings</button></li>
+                        <li><a class="dropdown-item small py-2" href="/swagger-ui/index.html" target="_blank" rel="noopener"><i class="bi bi-braces me-2 text-primary"></i>API Docs (Swagger)</a></li>
+                        <li><button class="dropdown-item small py-2" type="button" id="ddShortcutsBtn"><i class="bi bi-keyboard me-2"></i>Keyboard Shortcuts <kbd class="ms-2 tf-kbd-hint">?</kbd></button></li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li><button class="dropdown-item small py-2 text-danger" type="button" id="topbarLogoutBtn"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</button></li>
+                    </ul>
+                </div>
             </div>
         </header>
 
@@ -271,11 +310,11 @@
                         <label class="form-label small fw-medium" for="taskDueTime">Due Time</label>
                         <input type="time" class="form-control" id="taskDueTime">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label small fw-medium" for="taskReminderAt">Reminder Date &amp; Time</label>
                         <input type="datetime-local" class="form-control" id="taskReminderAt">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label small fw-medium" for="taskRecurrence">Recurrence</label>
                         <select class="form-select" id="taskRecurrence">
                             <option value="NONE">One-time</option>
@@ -287,6 +326,10 @@
                     <div class="col-md-2">
                         <label class="form-label small fw-medium" for="taskRecurrenceInterval">Every</label>
                         <input type="number" class="form-control" id="taskRecurrenceInterval" min="1" max="365" value="1">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-medium" for="taskRecurrenceEndDate">Repeat Until</label>
+                        <input type="date" class="form-control" id="taskRecurrenceEndDate">
                     </div>
                     <div class="col-12">
                         <label class="form-label small fw-medium" for="taskNotes">Task Notes</label>
@@ -443,6 +486,189 @@
                 <button type="submit" class="btn btn-primary fw-semibold">Save Note</button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- Habit Create / Edit Modal -->
+<div class="modal fade" id="habitModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="habitForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="habitModalTitle">New Habit</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="habitFormId">
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="habitName">Habit Name *</label>
+                    <input type="text" class="form-control" id="habitName" required maxlength="120" placeholder="e.g. Study DSA, Read Books, Exercise">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="habitDescription">Description</label>
+                    <input type="text" class="form-control" id="habitDescription" maxlength="300" placeholder="Short goal or routine note">
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-medium" for="habitFrequency">Frequency</label>
+                        <select class="form-select" id="habitFrequency">
+                            <option value="DAILY">Daily</option>
+                            <option value="WEEKLY">Weekly Goal</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium" for="habitTargetPerWeek">Target Days / Week</label>
+                        <input type="number" class="form-control" id="habitTargetPerWeek" min="1" max="7" value="7" required>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-medium" for="habitColor">Accent Color</label>
+                        <input type="color" class="form-control form-control-color w-100" id="habitColor" value="#10b981">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium" for="habitIcon">Icon</label>
+                        <select class="form-select" id="habitIcon">
+                            <option value="bi-code-square">Coding / DSA</option>
+                            <option value="bi-book">Reading</option>
+                            <option value="bi-heart-pulse">Exercise / Health</option>
+                            <option value="bi-cup-hot">Practice / Focus</option>
+                            <option value="bi-lightning-charge">Momentum</option>
+                            <option value="bi-check2-circle">General Habit</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Save Habit</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Task Template Create / Edit Modal -->
+<div class="modal fade" id="templateModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <form id="templateForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="templateModalTitle">New Task Template</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="templateFormId">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium" for="tplName">Template Name *</label>
+                        <input type="text" class="form-control" id="tplName" required maxlength="120" placeholder="e.g. DSA Practice Routine">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium" for="tplTitle">Default Task Title *</label>
+                        <input type="text" class="form-control" id="tplTitle" required maxlength="200" placeholder="e.g. Solve 3 LeetCode Problems">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-medium" for="tplDescription">Default Description</label>
+                        <textarea class="form-control" id="tplDescription" rows="2" placeholder="Optional template notes or checklist summary"></textarea>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-medium" for="tplCategory">Category</label>
+                        <select class="form-select" id="tplCategory"><option value="">Uncategorized</option></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-medium" for="tplPriority">Priority</label>
+                        <select class="form-select" id="tplPriority">
+                            <option value="HIGH">High</option>
+                            <option value="MEDIUM" selected>Medium</option>
+                            <option value="LOW">Low</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-medium" for="tplRecurrence">Recurrence</label>
+                        <select class="form-select" id="tplRecurrence">
+                            <option value="NONE">One-time</option>
+                            <option value="DAILY">Daily</option>
+                            <option value="WEEKLY">Weekly</option>
+                            <option value="MONTHLY">Monthly</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-medium" for="tplInterval">Every</label>
+                        <input type="number" class="form-control" id="tplInterval" min="1" max="365" value="1">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-medium" for="tplSubtasks">Default Subtasks (one per line)</label>
+                        <textarea class="form-control" id="tplSubtasks" rows="4" placeholder="Read problem statement&#10;Write brute-force approach&#10;Optimize time & space complexity"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Save Template</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Pick Template Modal (from My Tasks) -->
+<div class="modal fade" id="pickTemplateModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-file-earmark-plus me-2 text-primary"></i>Create Task From Template</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="pickTemplateDueDate">Schedule For Date (Optional)</label>
+                    <input type="date" class="form-control form-control-sm" id="pickTemplateDueDate">
+                </div>
+                <div id="pickTemplateList"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="manageTemplatesFromPickBtn">Manage Templates</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Google Calendar Sync Modal -->
+<div class="modal fade" id="calendarSyncModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-calendar-check me-2 text-primary"></i>Google Calendar Sync</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="calendarSyncBody">
+                <div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Keyboard Shortcuts Modal -->
+<div class="modal fade" id="shortcutsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-keyboard me-2 text-primary"></i>Keyboard Shortcuts</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="list-group list-group-flush small">
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Focus Global Search</span><span><kbd>Ctrl</kbd> + <kbd>K</kbd> or <kbd>/</kbd></span></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Create New Task</span><kbd>N</kbd></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Create New Note</span><span><kbd>Shift</kbd> + <kbd>N</kbd></span></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Toggle Sidebar</span><span><kbd>Ctrl</kbd> + <kbd>B</kbd></span></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Go to Dashboard</span><span><kbd>Shift</kbd> + <kbd>D</kbd></span></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Go to My Tasks</span><span><kbd>Shift</kbd> + <kbd>T</kbd></span></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Go to Kanban Board</span><span><kbd>Shift</kbd> + <kbd>K</kbd></span></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Go to Habit Tracker</span><span><kbd>Shift</kbd> + <kbd>H</kbd></span></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Go to Pomodoro Timer</span><span><kbd>Shift</kbd> + <kbd>P</kbd></span></div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center"><span>Show This Shortcuts Guide</span><kbd>?</kbd></div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 

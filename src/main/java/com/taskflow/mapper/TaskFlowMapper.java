@@ -71,6 +71,7 @@ public final class TaskFlowMapper {
             t.getNotes(),
             t.getRecurrenceType(),
             t.getRecurrenceInterval(),
+            t.getRecurrenceEndDate(),
             t.getSortOrder(),
             t.getCompletedAt(),
             overdue,
