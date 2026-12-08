@@ -192,7 +192,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 RecurrenceType.NONE,
                 1,
                 null,
-                null
+                item.getDayNumber()
             );
             TaskResponse created = taskService.create(userId, taskReq);
             item.setSyncedTaskId(created.id());

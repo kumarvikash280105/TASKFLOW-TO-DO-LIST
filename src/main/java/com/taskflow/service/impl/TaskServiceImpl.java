@@ -446,7 +446,8 @@ public class TaskServiceImpl implements TaskService {
                         query.orderBy(
                             cb.asc(nullLastExpr),
                             isDesc ? cb.desc(root.get("dueDate")) : cb.asc(root.get("dueDate")),
-                            cb.desc(root.get("createdAt"))
+                            cb.asc(root.get("sortOrder")),
+                            cb.asc(root.get("id"))
                         );
                     }
                     case "title" -> {

@@ -114,6 +114,12 @@ class ControllerSecurityAndAdvancedModulesIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].syncedTaskId").isNumber());
 
+        // Synced tasks appear chronologically (Day 1 first, Day 5 last) when sorted by dueDate asc
+        mockMvc.perform(get("/api/tasks?search=Java&sortBy=dueDate&sortDir=asc&size=10").session(sessionA))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].title").value(org.hamcrest.Matchers.containsString("Day 1:")))
+            .andExpect(jsonPath("$.content[4].title").value(org.hamcrest.Matchers.containsString("Day 5:")));
+
         // User B cannot access or delete User A's study plan
         mockMvc.perform(delete("/api/ai/plans/" + planId).session(sessionB).with(csrf()))
             .andExpect(status().isNotFound());

@@ -13,8 +13,8 @@ window.TaskFlow = window.TaskFlow || {};
         duePreset: '', // '' | today | tomorrow | week | nodate | custom
         dueDate: '',
         recentDays: '',
-        sortBy: 'createdAt',
-        sortDir: 'desc',
+        sortBy: 'dueDate',
+        sortDir: 'asc',
         mode: 'tasks', // tasks | today | upcoming | completed
         currentTasks: [],
         categories: []
@@ -52,8 +52,8 @@ window.TaskFlow = window.TaskFlow || {};
         state.duePreset = '';
         state.dueDate = '';
         state.recentDays = '';
-        state.sortBy = 'createdAt';
-        state.sortDir = 'desc';
+        state.sortBy = 'dueDate';
+        state.sortDir = 'asc';
         state.page = 0;
     }
 
@@ -210,11 +210,11 @@ window.TaskFlow = window.TaskFlow || {};
                     <div class="col-md-3">
                         <label class="form-label tf-xs fw-semibold text-secondary mb-1">Sort By</label>
                         <select id="filterSort" class="form-select form-select-sm">
+                            <option value="dueDate:asc">Due Date (Earliest First)</option>
+                            <option value="dueDate:desc">Due Date (Latest First)</option>
                             <option value="createdAt:desc">Newest First</option>
                             <option value="createdAt:asc">Oldest First</option>
                             <option value="priority:asc">Priority (High → Low)</option>
-                            <option value="dueDate:asc">Due Date (Earliest First)</option>
-                            <option value="dueDate:desc">Due Date (Latest First)</option>
                             <option value="title:asc">Alphabetical Order (A → Z)</option>
                             <option value="title:desc">Alphabetical Order (Z → A)</option>
                             <option value="sortOrder:asc">Custom Drag Order</option>

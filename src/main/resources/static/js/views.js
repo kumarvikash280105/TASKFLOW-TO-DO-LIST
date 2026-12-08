@@ -2651,7 +2651,7 @@ window.TaskFlow = window.TaskFlow || {};
     let kanbanPriorityFilter = '';
 
     async function renderKanban() {
-        const params = new URLSearchParams({ page: '0', size: '200', sortBy: 'priority', sortDir: 'asc' });
+        const params = new URLSearchParams({ page: '0', size: '200', sortBy: 'dueDate', sortDir: 'asc' });
         if (kanbanPriorityFilter) params.set('priority', kanbanPriorityFilter);
         const page = await TF.api.get(`/api/tasks?${params.toString()}`);
         const tasks = page.content || [];
@@ -2896,7 +2896,7 @@ window.TaskFlow = window.TaskFlow || {};
         container.querySelectorAll('.js-ai-sync').forEach(btn => {
             btn.addEventListener('click', async () => {
                 await TF.api.post(`/api/ai/plans/${btn.dataset.id}/sync-tasks`);
-                TF.toast('Unsynced study plan days added to My Tasks!');
+                TF.toast('Synced Day 1 → end date into My Tasks in chronological order!');
                 TF.refreshBadgeCounts();
                 renderAiAssistant();
             });
