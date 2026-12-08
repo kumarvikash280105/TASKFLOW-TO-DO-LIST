@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskFlow – Smart Personal To-Do &amp; Productivity System</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<!-- Global Loading Bar -->
+<div id="globalLoader" class="tf-loader d-none" aria-hidden="true">
+    <div class="tf-loader-bar"></div>
+</div>
+
+<!-- Toast Notification Container -->
+<div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer" style="z-index: 1090;"></div>
+
+<!-- ==================== AUTHENTICATION SCREEN ==================== -->
+<div id="authScreen" class="tf-auth-wrapper d-none">
+    <div class="tf-auth-card">
+        <div class="text-center mb-4">
+            <div class="tf-brand-mark mx-auto mb-3">
+                <i class="bi bi-check2-square"></i>
+            </div>
+            <h1 class="h4 fw-bold mb-1">TaskFlow</h1>
+            <p class="text-secondary small mb-0">Smart Personal To-Do &amp; Productivity Workspace</p>
+        </div>
+
+        <!-- Login Form -->
+        <form id="loginForm" class="tf-auth-form">
+            <h2 class="h5 fw-semibold mb-3">Welcome back</h2>
+            <div class="mb-3">
+                <label class="form-label small fw-medium" for="loginUsername">Username or Email</label>
+                <input type="text" class="form-control" id="loginUsername" required autocomplete="username" placeholder="alex or alex@example.com">
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-medium" for="loginPassword">Password</label>
+                <input type="password" class="form-control" id="loginPassword" required autocomplete="current-password" placeholder="Enter your password">
+            </div>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <a href="#" class="small text-decoration-none" data-auth-switch="forgot">Forgot password?</a>
+                <a href="#" class="small text-decoration-none" data-auth-switch="reset">Have a reset token?</a>
+            </div>
+            <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">Sign In</button>
+            <p class="text-center small text-secondary mt-3 mb-0">
+                New to TaskFlow? <a href="#" class="fw-semibold text-decoration-none" data-auth-switch="register">Create an account</a>
+            </p>
+        </form>
+
+        <!-- Register Form -->
+        <form id="registerForm" class="tf-auth-form d-none">
+            <h2 class="h5 fw-semibold mb-3">Create your workspace</h2>
+            <div class="mb-2">
+                <label class="form-label small fw-medium" for="regFullName">Full Name</label>
+                <input type="text" class="form-control" id="regFullName" required minlength="2" placeholder="Alex Morgan">
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-medium" for="regUsername">Username</label>
+                <input type="text" class="form-control" id="regUsername" required minlength="3" placeholder="alex_morgan">
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-medium" for="regEmail">Email</label>
+                <input type="email" class="form-control" id="regEmail" required placeholder="alex@example.com">
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-medium" for="regPassword">Password (min 8 chars)</label>
+                <input type="password" class="form-control" id="regPassword" required minlength="8" autocomplete="new-password" placeholder="Create a strong password">
+            </div>
+            <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">Create Account</button>
+            <p class="text-center small text-secondary mt-3 mb-0">
+                Already have an account? <a href="#" class="fw-semibold text-decoration-none" data-auth-switch="login">Sign in</a>
+            </p>
+        </form>
+
+        <!-- Forgot Password Form -->
+        <form id="forgotForm" class="tf-auth-form d-none">
+            <h2 class="h5 fw-semibold mb-2">Forgot Password</h2>
+            <p class="small text-secondary mb-3">Enter your account email to receive a password reset token.</p>
+            <div class="mb-3">
+                <label class="form-label small fw-medium" for="forgotEmail">Email Address</label>
+                <input type="email" class="form-control" id="forgotEmail" required placeholder="alex@example.com">
+            </div>
+            <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">Send Reset Link</button>
+            <p class="text-center small text-secondary mt-3 mb-0">
+                <a href="#" class="text-decoration-none" data-auth-switch="login">Back to Sign In</a>
+            </p>
+        </form>
+
+        <!-- Reset Password Form -->
+        <form id="resetForm" class="tf-auth-form d-none">
+            <h2 class="h5 fw-semibold mb-2">Reset Password</h2>
+            <p class="small text-secondary mb-3">Enter your reset token and choose a new password.</p>
+            <div class="mb-2">
+                <label class="form-label small fw-medium" for="resetToken">Reset Token</label>
+                <input type="text" class="form-control" id="resetToken" required placeholder="Paste reset token">
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-medium" for="resetNewPassword">New Password</label>
+                <input type="password" class="form-control" id="resetNewPassword" required minlength="8" placeholder="Minimum 8 characters">
+            </div>
+            <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">Reset Password</button>
+            <p class="text-center small text-secondary mt-3 mb-0">
+                <a href="#" class="text-decoration-none" data-auth-switch="login">Back to Sign In</a>
+            </p>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== MAIN APP SHELL ==================== -->
+<div id="appShell" class="tf-shell d-none">
+    <!-- Mobile Backdrop -->
+    <div id="sidebarBackdrop" class="tf-sidebar-backdrop d-none"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="tf-sidebar">
+        <div class="tf-sidebar-header">
+            <a href="#" class="tf-logo text-decoration-none" data-nav="dashboard">
+                <span class="tf-logo-icon"><i class="bi bi-check2-square"></i></span>
+                <span class="d-flex flex-column lh-1">
+                    <span class="tf-logo-text">TaskFlow</span>
+                    <span class="tf-logo-sub">Productivity</span>
+                </span>
+            </a>
+            <button type="button" id="sidebarCloseBtn" class="tf-icon-btn d-lg-none" aria-label="Close sidebar">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        <nav class="tf-sidebar-nav" aria-label="Primary Navigation">
+            <div class="tf-nav-group">
+                <div class="tf-nav-label">MAIN</div>
+                <button class="tf-nav-item active" data-nav="dashboard"><i class="bi bi-grid-1x2"></i><span>Dashboard</span></button>
+                <button class="tf-nav-item" data-nav="tasks"><i class="bi bi-list-task"></i><span>My Tasks</span></button>
+                <button class="tf-nav-item" data-nav="today"><i class="bi bi-sun"></i><span>Today's Tasks</span></button>
+                <button class="tf-nav-item" data-nav="upcoming"><i class="bi bi-calendar-week"></i><span>Upcoming Tasks</span></button>
+                <button class="tf-nav-item" data-nav="completed"><i class="bi bi-check-circle"></i><span>Completed Tasks</span></button>
+            </div>
+
+            <div class="tf-nav-group">
+                <div class="tf-nav-label">ORGANIZATION</div>
+                <button class="tf-nav-item" data-nav="categories"><i class="bi bi-tags"></i><span>Categories</span></button>
+                <button class="tf-nav-item" data-nav="calendar"><i class="bi bi-calendar3"></i><span>Calendar</span></button>
+                <button class="tf-nav-item" data-nav="notes"><i class="bi bi-journal-text"></i><span>Personal Notes</span></button>
+            </div>
+
+            <div class="tf-nav-group">
+                <div class="tf-nav-label">PRODUCTIVITY</div>
+                <button class="tf-nav-item" data-nav="analytics"><i class="bi bi-bar-chart-line"></i><span>Analytics</span></button>
+                <button class="tf-nav-item" data-nav="goals"><i class="bi bi-bullseye"></i><span>Daily Goals</span></button>
+                <button class="tf-nav-item" data-nav="pomodoro"><i class="bi bi-stopwatch"></i><span>Pomodoro Timer</span></button>
+                <button class="tf-nav-item" data-nav="stopwatch"><i class="bi bi-alarm"></i><span>Stopwatch</span></button>
+            </div>
+
+            <div class="tf-nav-group">
+                <div class="tf-nav-label">ACCOUNT</div>
+                <button class="tf-nav-item" data-nav="notifications">
+                    <i class="bi bi-bell"></i><span>Notifications</span>
+                    <span id="sidebarNotifBadge" class="badge rounded-pill bg-danger ms-auto d-none">0</span>
+                </button>
+                <button class="tf-nav-item" data-nav="profile"><i class="bi bi-person-circle"></i><span>My Profile</span></button>
+                <button class="tf-nav-item" data-nav="settings"><i class="bi bi-sliders"></i><span>Settings</span></button>
+            </div>
+        </nav>
+
+        <div class="tf-sidebar-footer">
+            <div class="tf-profile-pill">
+                <button type="button" class="tf-profile-trigger" data-nav="profile" title="View My Profile">
+                    <div class="tf-avatar-wrap">
+                        <div class="tf-avatar" id="sidebarAvatar">U</div>
+                        <span class="tf-status-dot"></span>
+                    </div>
+                    <div class="overflow-hidden text-start">
+                        <div class="fw-semibold small text-truncate" id="sidebarUserName">User</div>
+                        <div class="text-secondary tf-xs text-truncate" id="sidebarUserEmail">user@example.com</div>
+                    </div>
+                </button>
+                <button type="button" id="logoutBtn" class="tf-icon-btn tf-logout-btn" title="Sign out" aria-label="Sign out">
+                    <i class="bi bi-box-arrow-right"></i>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="tf-main">
+        <!-- Topbar -->
+        <header class="tf-topbar">
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" id="sidebarToggleBtn" class="tf-icon-btn" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
+                    <i class="bi bi-layout-sidebar"></i>
+                </button>
+                <h1 id="pageTitle" class="h5 fw-bold mb-0">Dashboard</h1>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" id="quickAddTaskBtn" class="btn btn-primary btn-sm fw-semibold">
+                    <i class="bi bi-plus-lg me-1"></i>New Task
+                </button>
+                <button type="button" id="themeToggleBtn" class="btn btn-outline-secondary btn-sm" title="Toggle Light/Dark Mode">
+                    <i class="bi bi-moon-stars" id="themeToggleIcon"></i>
+                </button>
+                <button type="button" id="topbarNotifBtn" class="btn btn-outline-secondary btn-sm position-relative" title="Notifications">
+                    <i class="bi bi-bell"></i>
+                    <span id="topbarNotifDot" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">0</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Dynamic View Content -->
+        <main id="viewContainer" class="tf-content"></main>
+    </div>
+</div>
+
+<!-- ==================== REUSABLE MODALS ==================== -->
+
+<!-- Task Create / Edit Modal -->
+<div class="modal fade" id="taskModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form id="taskForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="taskModalTitle">New Task</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="taskFormId">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-medium" for="taskTitle">Task Title *</label>
+                        <input type="text" class="form-control" id="taskTitle" required maxlength="200" placeholder="What needs to get done?">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-medium" for="taskDescription">Description</label>
+                        <textarea class="form-control" id="taskDescription" rows="2" placeholder="Add context, links, or acceptance criteria"></textarea>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-medium" for="taskCategory">Category</label>
+                        <select class="form-select" id="taskCategory">
+                            <option value="">Uncategorized</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-medium" for="taskPriority">Priority</label>
+                        <select class="form-select" id="taskPriority">
+                            <option value="HIGH">High</option>
+                            <option value="MEDIUM" selected>Medium</option>
+                            <option value="LOW">Low</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-medium" for="taskStatus">Status</label>
+                        <select class="form-select" id="taskStatus">
+                            <option value="PENDING">Pending</option>
+                            <option value="IN_PROGRESS">In Progress</option>
+                            <option value="COMPLETED">Completed</option>
+                            <option value="ON_HOLD">On Hold</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-medium" for="taskStartDate">Start Date</label>
+                        <input type="date" class="form-control" id="taskStartDate">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-medium" for="taskDueDate">Due Date</label>
+                        <input type="date" class="form-control" id="taskDueDate">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-medium" for="taskDueTime">Due Time</label>
+                        <input type="time" class="form-control" id="taskDueTime">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium" for="taskReminderAt">Reminder Date &amp; Time</label>
+                        <input type="datetime-local" class="form-control" id="taskReminderAt">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-medium" for="taskRecurrence">Recurrence</label>
+                        <select class="form-select" id="taskRecurrence">
+                            <option value="NONE">One-time</option>
+                            <option value="DAILY">Daily</option>
+                            <option value="WEEKLY">Weekly</option>
+                            <option value="MONTHLY">Monthly</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-medium" for="taskRecurrenceInterval">Every</label>
+                        <input type="number" class="form-control" id="taskRecurrenceInterval" min="1" max="365" value="1">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-medium" for="taskNotes">Task Notes</label>
+                        <textarea class="form-control" id="taskNotes" rows="2" placeholder="Additional quick notes..."></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Save Task</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Task Detail Modal (Subtasks, Attachments, Reminders) -->
+<div class="modal fade" id="taskDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title fw-bold" id="detailTaskTitle">Task Details</h5>
+                    <div class="small text-secondary" id="detailTaskMeta"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="taskDetailBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-primary" id="detailEditBtn"><i class="bi bi-pencil me-1"></i>Edit Task</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Category Create / Edit Modal -->
+<div class="modal fade" id="categoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="categoryForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="categoryModalTitle">New Category</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="catFormId">
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="catName">Name *</label>
+                    <input type="text" class="form-control" id="catName" required maxlength="60">
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-medium" for="catColor">Color</label>
+                        <input type="color" class="form-control form-control-color w-100" id="catColor" value="#6366f1">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium" for="catIcon">Icon</label>
+                        <select class="form-select" id="catIcon">
+                            <option value="bi-folder">Folder</option>
+                            <option value="bi-person-heart">Personal</option>
+                            <option value="bi-mortarboard">Education</option>
+                            <option value="bi-briefcase">Office</option>
+                            <option value="bi-code-slash">Development</option>
+                            <option value="bi-heart-pulse">Health</option>
+                            <option value="bi-bag-check">Shopping</option>
+                            <option value="bi-airplane">Travel</option>
+                            <option value="bi-star">Priority</option>
+                            <option value="bi-grid">Other</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small fw-medium" for="catDescription">Description</label>
+                    <input type="text" class="form-control" id="catDescription" maxlength="255">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Save Category</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Category Safe Delete Modal -->
+<div class="modal fade" id="deleteCategoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Delete Category with Tasks</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small" id="deleteCatPrompt"></p>
+                <div class="mb-3">
+                    <label class="form-label small fw-medium">Choose how to handle existing tasks:</label>
+                    <select class="form-select" id="deleteCatMode">
+                        <option value="MOVE">Move tasks to another category</option>
+                        <option value="UNASSIGN">Keep tasks as Uncategorized</option>
+                        <option value="DELETE_TASKS">Permanently delete those tasks</option>
+                    </select>
+                </div>
+                <div id="deleteCatTargetWrap">
+                    <label class="form-label small fw-medium">Target Category</label>
+                    <select class="form-select" id="deleteCatTarget"></select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteCatBtn">Delete Category</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Note Create / Edit Modal -->
+<div class="modal fade" id="noteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="noteForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="noteModalTitle">New Note</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="noteFormId">
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="noteTitle">Title *</label>
+                    <input type="text" class="form-control" id="noteTitle" required maxlength="200">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-medium" for="noteContent">Content</label>
+                    <textarea class="form-control" id="noteContent" rows="5" placeholder="Write your note..."></textarea>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium" for="noteTaskId">Link to Task (Optional)</label>
+                        <select class="form-select" id="noteTaskId">
+                            <option value="">None</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-medium" for="noteColor">Card Tint</label>
+                        <input type="color" class="form-control form-control-color w-100" id="noteColor" value="#ffffff">
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="notePinned">
+                            <label class="form-check-label small" for="notePinned">Pin note</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Save Note</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Generic Confirmation Modal -->
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold" id="confirmModalTitle">Confirm Action</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small" id="confirmModalMessage">Are you sure?</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-danger" id="confirmModalActionBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="/vendor/chartjs/chart.umd.min.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/tasks.js"></script>
+<script src="/js/views.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

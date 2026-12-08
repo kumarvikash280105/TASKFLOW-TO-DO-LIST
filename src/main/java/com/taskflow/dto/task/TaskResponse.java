@@ -1,0 +1,39 @@
+package com.taskflow.dto.task;
+
+import com.taskflow.dto.subtask.SubtaskResponse;
+import com.taskflow.entity.enums.RecurrenceType;
+import com.taskflow.entity.enums.TaskPriority;
+import com.taskflow.entity.enums.TaskStatus;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+
+public record TaskResponse(
+    Long id,
+    String title,
+    String description,
+    Long categoryId,
+    String categoryName,
+    String categoryColor,
+    String categoryIcon,
+    TaskPriority priority,
+    TaskStatus status,
+    LocalDate startDate,
+    LocalDate dueDate,
+    LocalTime dueTime,
+    LocalDateTime reminderAt,
+    String notes,
+    RecurrenceType recurrenceType,
+    Integer recurrenceInterval,
+    Integer sortOrder,
+    LocalDateTime completedAt,
+    boolean overdue,
+    int subtaskTotal,
+    int subtaskCompleted,
+    int subtaskProgressPercent,
+    List<SubtaskResponse> subtasks,
+    long attachmentCount,
+    LocalDateTime createdAt,
+    LocalDateTime updatedAt
+) {}
